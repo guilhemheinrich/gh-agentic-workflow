@@ -8,6 +8,8 @@ source of truth for the watcher's behaviour.
 
 Which `lw` is run:  $LW_BIN (a path, or several words such as `docker compose ... exec -T lw lw`),
 else the `lw` next to this skill (../scripts/lw), else `lw` on PATH.
+On Windows a bare path with a `.cmd` sibling (D:/x/lw -> D:/x/lw.cmd) runs the `.cmd`; write the path
+with forward slashes. If the command cannot start, the tool answers an error result, never crashes.
 
 `lw_wait` is bounded (default 25 s, max 55 s) because an MCP call must return: call it again
 when it answers `timeout`. A wake is a non-empty `lines` list.
@@ -24,10 +26,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_WAIT = 55
 
 
+def _win_cmd(words):
+    """On Windows, an extensionless first word with a `.cmd` sibling becomes that `.cmd`.
+
+    shlex.split eats backslashes, so LW_BIN must use the forward-slash form D:/path/lw.
+    """
+    if sys.platform == "win32" and words and os.path.splitext(words[0])[1] == "" \
+            and os.path.isfile(words[0] + ".cmd"):
+        return [words[0] + ".cmd"] + words[1:]
+    return words
+
+
 def lw_command():
     env = os.environ.get("LW_BIN", "").strip()
     if env:
-        return shlex.split(env)
+        return _win_cmd(shlex.split(env))
     local = os.path.join(HERE, "..", "scripts", "lw")
     if os.path.isfile(local):
         return [sys.executable, local]
@@ -39,6 +52,8 @@ def _s(desc):
 
 
 SESSION = _s("the agent session id (the one the lw hook printed at session start)")
+WORKSPACE = _s("Linear workspace slug (the <ws> of linear.app/<ws>/...): picks the key "
+               "~/.config/linear/<ws>.env. Default: the one in the project URL")
 TARGET = {"project": _s("Linear project slug or URL"), "issue": _s("issue identifier, e.g. TT-123")}
 
 
@@ -63,9 +78,14 @@ def _wait_args(a):
     return ["wait", "--session", a["session"], "--timeout", str(t)]
 
 
+def _workspace(a):
+    return ["--workspace", str(a["workspace"])] if a.get("workspace") else []
+
+
 def _subscribe(a):
     _need(a, "session")
-    return ["subscribe", "--session", a["session"], *_target(a)] + (["--since", a["since"]] if a.get("since") else [])
+    return (["subscribe", "--session", a["session"], *_target(a)] + _workspace(a)
+            + (["--since", a["since"]] if a.get("since") else []))
 
 
 def _unsubscribe(a):
@@ -77,7 +97,7 @@ def _graph_args(a):
     states = a.get("state") or []
     if isinstance(states, str):
         states = [states]
-    return (["graph", *_target(a)] + (["--no-create"] if a.get("no_create") else [])
+    return (["graph", *_target(a)] + _workspace(a) + (["--no-create"] if a.get("no_create") else [])
             + [x for s in states for x in ("--state", s)])
 
 
@@ -94,7 +114,8 @@ TOOLS = {
     "lw_subscribe": (
         "Wake this session when a Linear project or issue changes (comment, state move). "
         "Then call lw_wait in a loop.",
-        {"session": SESSION, **TARGET, "since": _s("also deliver changes since then, e.g. 3d (max 7d)")},
+        {"session": SESSION, **TARGET, "workspace": WORKSPACE,
+         "since": _s("also deliver changes since then, e.g. 3d (max 7d)")},
         ["session"],
         _subscribe),
     "lw_unsubscribe": (
@@ -103,11 +124,12 @@ TOOLS = {
         ["session"],
         _unsubscribe),
     "lw_list": (
-        "List the subscriptions (optionally of one session).",
-        {"session": SESSION, "closed": {"type": "boolean", "description": "include closed subscriptions"}},
+        "List the subscriptions, each with its workspace (optionally of one session or one workspace).",
+        {"session": SESSION, "workspace": WORKSPACE,
+         "closed": {"type": "boolean", "description": "include closed subscriptions"}},
         [],
         lambda a: ["list", "--json"] + (["--session", a["session"]] if a.get("session") else [])
-        + (["--closed"] if a.get("closed") else [])),
+        + _workspace(a) + (["--closed"] if a.get("closed") else [])),
     "lw_wait": (
         "Return the Linear lines not delivered yet to this session, or `timeout` after `timeout` seconds "
         "(default 25, max 55). A non-empty `lines` is the wake. Call again after a timeout.",
@@ -121,13 +143,15 @@ TOOLS = {
         [],
         _own_write),
     "lw_expire": ("Close finished or abandoned subscriptions now.", {}, [], lambda a: ["expire"]),
-    "lw_doctor": ("Check the watcher: binary, credential, heartbeat, transport. Never calls Linear.", {}, [],
-                  lambda a: ["doctor"]),
+    "lw_doctor": ("Check the watcher: binary, credential, heartbeat, transport, and one line per Linear "
+                  "workspace (credential, last error, subscriptions). Never calls Linear.",
+                  {"workspace": WORKSPACE}, [], lambda a: ["doctor"] + _workspace(a)),
     "lw_graph": (
         "Rebuild a project's dependency graph (SVG + JSON in ~/linear-graphs). With `state`, draw only the "
         "issues in those statuses plus their linked issues dimmed, into <slug>.<status>.svg (the project's "
         "own <slug>.svg is left alone).",
-        {**TARGET, "no_create": {"type": "boolean", "description": "never create a file, only rebuild an existing one"},
+        {**TARGET, "workspace": WORKSPACE,
+         "no_create": {"type": "boolean", "description": "never create a file, only rebuild an existing one"},
          "state": {"type": "array", "items": {"type": "string"},
                    "description": 'status names to keep, as Linear shows them ("In Progress", "In Review")'}},
         [],
@@ -140,10 +164,18 @@ def run_tool(name, args):
         raise ValueError("unknown tool %r" % name)
     argv = TOOLS[name][3](args or {})
     timeout = MAX_WAIT + 15 if name == "lw_wait" else 120
+    cmd = lw_command() + argv
     try:
-        p = subprocess.run(lw_command() + argv, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return {"exit_code": None, "error": "the lw command did not finish in %ds" % timeout}, True
+    except OSError as e:
+        msg = "could not run %r (LW_BIN=%s): %s" % (cmd[0], os.environ.get("LW_BIN") or "unset", e)
+        if sys.platform == "win32":
+            msg += (". On Windows set LW_BIN to the .cmd wrapper with forward slashes, e.g. "
+                    "LW_BIN=D:/path/to/scripts/watchers-docker/lw.cmd, then restart the Claude "
+                    "session (the environment is read at session start)")
+        return {"exit_code": None, "error": msg, "command": cmd}, True
     out = {"exit_code": p.returncode, "stdout": p.stdout.strip(), "stderr": p.stderr.strip()}
     if name == "lw_wait":
         out["lines"] = p.stdout.strip().splitlines() if p.returncode == 0 else []

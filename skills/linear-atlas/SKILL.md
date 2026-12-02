@@ -441,6 +441,11 @@ server's session, so it needs a credential of its own: a **personal API key**.
   an admin has to create it.
 - **Scope it down:** the script only reads. Give the key the **Read** permission and,
   if the workspace offers it, limit it to the teams of the project.
+- **One key per workspace:** a key sees one workspace only. The scripts take it from the
+  workspace of the project URL: `~/.config/linear/<workspace>.env` (`LINEAR_API_KEY=…`),
+  else `LINEAR_API_KEY`, else the default `~/.config/linear/env`. With several workspaces,
+  one file each (see `references/linear-watch.md`, "One key per workspace"); `lw doctor`
+  reports each.
 - **Hold it:** in the shell or the secret store of the person running the command, as
   `LINEAR_API_KEY`. Never in a file of the repository, never in a chat. The script never prints it: an unreachable API or a refusal shows
   the HTTP status or Linear's message, and a test pins it.
@@ -526,7 +531,8 @@ by `lw wait`, the graph rebuild, and `lw doctor`:
 never shells out or calls a Docker wrapper: `lw_subscribe`, `lw_unsubscribe`, `lw_list`,
 `lw_wait`, `lw_own_write`, `lw_expire`, `lw_doctor`, `lw_graph`. Each tool runs one `lw`
 subcommand and returns `exit_code`, `stdout` and `stderr`; `lw` stays the one place that holds the
-watcher's behaviour.
+watcher's behaviour. `lw_subscribe`, `lw_list`, `lw_doctor` and `lw_graph` take an optional `workspace`
+(the Linear workspace slug, which picks the credential file) and the answers report it.
 
 Installed through the Claude plugin (`agent-sessions`), the server is declared in the plugin's `.mcp.json` and needs no registration. Otherwise, register it once per machine, from the installed copy (the daemon itself stays the launchd job):
 
@@ -534,8 +540,12 @@ Installed through the Claude plugin (`agent-sessions`), the server is declared i
 claude mcp add lw -- python3 ~/.agents/skills/linear-atlas/mcp/lw_mcp.py
 ```
 
-On Windows or with the Docker daemon, point it at the wrapper instead:
-`claude mcp add lw -e LW_BIN="<repo>/scripts/watchers-docker/lw" -- python3 <path>/lw_mcp.py`.
+On Windows or with the Docker daemon, point it at the wrapper instead. A Windows Python cannot run
+the bash wrapper (`WinError 193`), so use the `.cmd` one, with forward slashes (`shlex` eats
+backslashes): `claude mcp add lw -e LW_BIN="D:/path/to/scripts/watchers-docker/lw.cmd" -- python3 <path>/lw_mcp.py`
+(or `LW_BIN` in the `env` of `settings.json`; restart the Claude session, env is read at session start).
+On `win32`, an extensionless `LW_BIN` is upgraded to its `.cmd` sibling when it exists. A binary that
+cannot be run makes the tool answer `isError` with the command tried and `LW_BIN`; the server never dies.
 
 `lw_wait` is **bounded** (default 25 s, at most 55 s) because an MCP call must return: it answers
 `status: "wake"` with `lines`, or `"timeout"` with none. Call it again after a timeout. For a long
@@ -549,6 +559,8 @@ one the SessionStart hook printed. Tests: `bash tests/run-linear-deps-in-docker.
 launchd is macOS-only. On Windows, run `lw daemon run` in a container with the files in
 [scripts/watchers-docker/](../../scripts/watchers-docker/README.md): state in a named volume,
 and `lw` wrappers that run inside the container.
+
+For the MCP server set `LW_BIN=D:/path/to/scripts/watchers-docker/lw.cmd` (forward slashes, the `.cmd` wrapper, not the bash one) and restart the Claude session so the new `env` is read.
 
 
 ## Implementation Status
