@@ -64,6 +64,12 @@ class McpTests(unittest.TestCase):
         self.assertTrue(out["isError"])
         self.assertIn("project", out["content"][0]["text"])
 
+    def test_graph_passes_the_status_filter(self):
+        out, err = self.call("lw_graph", {"project": "broker-pa", "state": ["In Progress", "In Review"]})
+        self.assertFalse(err)
+        self.assertEqual(out["stdout"],
+                         "ARGV graph --project broker-pa --state In Progress --state In Review")
+
     def test_wait_is_bounded_and_reports_a_wake(self):
         out, err = self.call("lw_wait", {"session": "s1", "timeout": 9999})
         self.assertFalse(err)

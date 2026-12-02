@@ -33,6 +33,16 @@ a:hover .box { stroke-width: 2.6; }
 .focus a.hl0 > g, .focus a.hl1 > g, .focus path.hl1 { opacity: 1; } .focus a.hl2 > g, .focus path.hl2 { opacity: .7; }
 a.hl0 .box { stroke-width: 3.2; } a.hl1 .box { stroke-width: 2.6; }
 path.hl1 { stroke: var(--fg); stroke-width: 2.8; opacity: 1; } path.hl2 { stroke-width: 2; }
+.pinned a[data-id]:not(.hl0):not(.hl1):not(.hl2) > g, .pinned path[data-to]:not(.hl1):not(.hl2) { opacity: .06; }
+a.ctx > g { opacity: .4; } path.ctx:not(.hl1):not(.hl2) { opacity: .25; }
+.ctx-lg .box { stroke: var(--muted); opacity: .4; }
+.grow { cursor: pointer; } .grow rect { fill: var(--chip); stroke: var(--muted); stroke-width: .8; }
+.grow line { stroke: var(--fg); stroke-width: 1.3; } .grow circle { fill: var(--card); stroke: var(--fg); stroke-width: 1.3; }
+.grow:hover rect { fill: var(--fg); } .grow:hover line, .grow:hover circle { stroke: var(--bg); }
+.grow:hover circle { fill: var(--fg); }
+.open { cursor: pointer; } .open rect { fill: var(--chip); stroke: var(--muted); stroke-width: .8; }
+.open path { fill: none; stroke: var(--fg); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.open:hover rect { fill: var(--fg); } .open:hover path { stroke: var(--bg); }
 
 .peek { font: 12px/1.45 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg);
   background: var(--card); border: 1px solid var(--muted); border-left: 4px solid var(--muted); border-radius: 8px;
@@ -48,7 +58,7 @@ path.hl1 { stroke: var(--fg); stroke-width: 2.8; opacity: 1; } path.hl2 { stroke
 .peek .pdesc { margin-top: 6px; white-space: normal; overflow-wrap: anywhere; }
 .peek .pnone { margin-top: 6px; color: var(--muted); font-style: italic; }
 </style>
-<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow" d="M0 0 L10 5 L0 10 z"/></marker><marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow-c" d="M0 0 L10 5 L0 10 z"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:var(--card)"/><rect width="2.2" height="6" style="fill:var(--hatch)"/></pattern></defs>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow" d="M0 0 L10 5 L0 10 z"/></marker><marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow-c" d="M0 0 L10 5 L0 10 z"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:var(--card)"/><rect width="2.2" height="6" style="fill:var(--hatch)"/></pattern><linearGradient id="pr1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e5484d" stop-opacity=".42"/><stop offset="1" stop-color="#e5484d" stop-opacity="0"/></linearGradient><linearGradient id="pr2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f76b15" stop-opacity=".42"/><stop offset="1" stop-color="#f76b15" stop-opacity="0"/></linearGradient><linearGradient id="pr3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e6b800" stop-opacity=".42"/><stop offset="1" stop-color="#e6b800" stop-opacity="0"/></linearGradient><linearGradient id="pr4" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3e8ed0" stop-opacity=".42"/><stop offset="1" stop-color="#3e8ed0" stop-opacity="0"/></linearGradient></defs>
 <rect class="bg" width="100%" height="100%"/>
 <text class="h" x="24" y="28">Checkout redesign (made up)</text>
 <text class="sub" x="24" y="46">8 issues in dependency chains, 7 blocking links; arrow = blocks, left to right</text>
@@ -78,9 +88,9 @@ path.hl1 { stroke: var(--fg); stroke-width: 2.8; opacity: 1; } path.hl2 { stroke
 <g class="chip"><rect x="1346" y="59" width="26" height="14" rx="7"/></g>
 <text class="lg" x="1380" y="70">label</text>
 <path class="edge hl1" d="M1428 66 L1454 66" marker-end="url(#ar)"/>
-<text class="lg" x="1462" y="70">on hover: direct blocker</text>
+<text class="lg" x="1462" y="70">on click: direct link</text>
 <path class="edge hl2" d="M24 86 L50 86" marker-end="url(#ar)"/>
-<text class="lg" x="58" y="90">on hover: further upstream</text>
+<text class="lg" x="58" y="90">on click: further along the chain</text>
 </g>
 <text class="ms-h" x="24.0" y="126.0">M1 · Payments on staging</text>
 <text class="ms-h" x="784.0" y="126.0">M2 · Refunds</text>
@@ -112,6 +122,7 @@ Context We need one state model for payments: pending, authorized, captured, ref
 <text class="meta" x="36.0" y="193.0">Done · Alex M. · M1 · Payments on stagi…</text>
 <g class="tchip"><rect x="34.0" y="202.0" width="56.0" height="16" rx="8"/><text x="40.0" y="214.0">Research</text></g>
 <g class="chip"><rect x="94.0" y="202.0" width="78.0" height="16" rx="8"/><text x="100.0" y="214.0">repo/backend</text></g>
+<g class="open" data-href="https://linear.app/acme/issue/DEMO-1"><title>Open in Linear</title><rect x="266.0" y="146.0" width="20" height="20" rx="5"/><path d="M272.0 160.0 L280.0 152.0 M274.0 152.0 H280.0 V158.0"/></g>
 </g></a>
 <a href="https://linear.app/acme/issue/DEMO-2" xlink:href="https://linear.app/acme/issue/DEMO-2" target="_blank" rel="noopener" data-id="DEMO-2"><g class="started">
 <title>DEMO-2: Payment worker with retries
@@ -131,6 +142,7 @@ The worker retries a failed capture three times with exponential backoff, then p
 <g class="tchip"><rect x="414.0" y="302.0" width="50.5" height="16" rx="8"/><text x="420.0" y="314.0">Feature</text></g>
 <g class="chip"><rect x="468.5" y="302.0" width="78.0" height="16" rx="8"/><text x="474.5" y="314.0">repo/backend</text></g>
 <g class="chip"><rect x="550.5" y="302.0" width="56.0" height="16" rx="8"/><text x="556.5" y="314.0">payments</text></g>
+<g class="open" data-href="https://linear.app/acme/issue/DEMO-2"><title>Open in Linear</title><rect x="646.0" y="246.0" width="20" height="20" rx="5"/><path d="M652.0 260.0 L660.0 252.0 M654.0 252.0 H660.0 V258.0"/></g>
 </g></a>
 <a href="https://linear.app/acme/issue/DEMO-3" xlink:href="https://linear.app/acme/issue/DEMO-3" target="_blank" rel="noopener" data-id="DEMO-3"><g class="unstarted">
 <title>DEMO-3: Database transactions per operation
@@ -147,6 +159,7 @@ Labels: repo/backend, database, performance</title>
 <g class="tchip"><rect x="34.0" y="302.0" width="89.0" height="16" rx="8"/><text x="40.0" y="314.0">Technical task</text></g>
 <g class="chip"><rect x="127.0" y="302.0" width="78.0" height="16" rx="8"/><text x="133.0" y="314.0">repo/backend</text></g>
 <g class="chip"><rect x="209.0" y="302.0" width="23.0" height="16" rx="8"/><text x="215.0" y="314.0">+2</text></g>
+<g class="open" data-href="https://linear.app/acme/issue/DEMO-3"><title>Open in Linear</title><rect x="266.0" y="246.0" width="20" height="20" rx="5"/><path d="M272.0 260.0 L280.0 252.0 M274.0 252.0 H280.0 V258.0"/></g>
 </g></a>
 <a href="https://linear.app/acme/issue/DEMO-4" xlink:href="https://linear.app/acme/issue/DEMO-4" target="_blank" rel="noopener" data-id="DEMO-4"><g class="backlog">
 <title>DEMO-4: Refund flow
@@ -158,10 +171,11 @@ Parent: DEMO-2</title>
 <rect x="785.5" y="198.0" width="4" height="70" rx="2" style="fill:#bec2c8"/>
 <circle cx="802.0" cy="204.0" r="6.0" style="fill:none;stroke:#bec2c8;stroke-width:1.6;stroke-dasharray:2 1.7"/>
 <text class="id" x="814.0" y="208.0">DEMO-4</text>
-<text class="tag" x="1044.0" y="208.0" text-anchor="end">↳ DEMO-2</text>
+<text class="tag" x="1020.0" y="208.0" text-anchor="end">↳ DEMO-2</text>
 <text class="ttl" x="796.0" y="226.0">Refund flow</text>
 <text class="meta" x="796.0" y="243.0">Backlog · M2 · Refunds</text>
 <g class="tchip"><rect x="794.0" y="252.0" width="50.5" height="16" rx="8"/><text x="800.0" y="264.0">Feature</text></g>
+<g class="open" data-href="https://linear.app/acme/issue/DEMO-4"><title>Open in Linear</title><rect x="1026.0" y="196.0" width="20" height="20" rx="5"/><path d="M1032.0 210.0 L1040.0 202.0 M1034.0 202.0 H1040.0 V208.0"/></g>
 </g></a>
 <a href="https://linear.app/acme/issue/DEMO-5" xlink:href="https://linear.app/acme/issue/DEMO-5" target="_blank" rel="noopener" data-id="DEMO-5"><g class="unstarted">
 <title>DEMO-5: Receipt e-mail
@@ -171,8 +185,9 @@ Parent: DEMO-2</title>
 <rect x="1545.5" y="198.0" width="4" height="70" rx="2" style="fill:#e2e2e2"/>
 <circle cx="1562.0" cy="204.0" r="6.0" style="fill:none;stroke:#e2e2e2;stroke-width:1.6"/>
 <text class="id" x="1574.0" y="208.0">DEMO-5</text>
-<text class="tag" x="1804.0" y="208.0" text-anchor="end">↳ DEMO-2</text>
+<text class="tag" x="1780.0" y="208.0" text-anchor="end">↳ DEMO-2</text>
 <text class="ttl" x="1556.0" y="226.0">Receipt e-mail</text>
+<g class="open" data-href="https://linear.app/acme/issue/DEMO-5"><title>Open in Linear</title><rect x="1786.0" y="196.0" width="20" height="20" rx="5"/><path d="M1792.0 210.0 L1800.0 202.0 M1794.0 202.0 H1800.0 V208.0"/></g>
 </g></a>
 <a href="https://linear.app/acme/issue/DEMO-6" xlink:href="https://linear.app/acme/issue/DEMO-6" target="_blank" rel="noopener" data-id="DEMO-6"><g class="triage">
 <title>DEMO-6: Question: which PSP signs receipts?
@@ -189,6 +204,7 @@ Which payment service provider signs the receipts we send? Legal needs the answe
 <text class="meta" x="1176.0" y="193.0">Triage</text>
 <g class="tchip"><rect x="1174.0" y="202.0" width="56.0" height="16" rx="8"/><text x="1180.0" y="214.0">Question</text></g>
 <g class="chip"><rect x="1234.0" y="202.0" width="100.0" height="16" rx="8"/><text x="1240.0" y="214.0">Need information</text></g>
+<g class="open" data-href="https://linear.app/acme/issue/DEMO-6"><title>Open in Linear</title><rect x="1406.0" y="146.0" width="20" height="20" rx="5"/><path d="M1412.0 160.0 L1420.0 152.0 M1414.0 152.0 H1420.0 V158.0"/></g>
 </g></a>
 <a href="https://linear.app/acme/issue/DEMO-7" xlink:href="https://linear.app/acme/issue/DEMO-7" target="_blank" rel="noopener" data-id="DEMO-7"><g class="started">
 <title>DEMO-7: Admin screen for stuck payments
@@ -207,6 +223,7 @@ An admin screen listing payments stuck in authorized for more than one hour, wit
 <text class="meta" x="416.0" y="193.0">In Review · Alex M. · M1 · Payments on…</text>
 <g class="tchip"><rect x="414.0" y="202.0" width="72.5" height="16" rx="8"/><text x="420.0" y="214.0">Improvement</text></g>
 <g class="chip"><rect x="490.5" y="202.0" width="67.0" height="16" rx="8"/><text x="496.5" y="214.0">repo/admin</text></g>
+<g class="open" data-href="https://linear.app/acme/issue/DEMO-7"><title>Open in Linear</title><rect x="646.0" y="146.0" width="20" height="20" rx="5"/><path d="M652.0 160.0 L660.0 152.0 M654.0 152.0 H660.0 V158.0"/></g>
 </g></a>
 <a href="https://linear.app/acme/issue/OTHER-77" xlink:href="https://linear.app/acme/issue/OTHER-77" target="_blank" rel="noopener" data-id="OTHER-77"><g class="ext">
 <title>OTHER-77: Provision the staging PSP account (another project)</title>
@@ -214,6 +231,7 @@ An admin screen listing payments stuck in authorized for more than one hour, wit
 <text class="id" x="1176.0" y="258.0">OTHER-77</text>
 <text class="ttl" x="1176.0" y="276.0">Provision the staging PSP accoun…</text>
 <g class="xchip"><rect x="1174.0" y="302.0" width="56.0" height="16" rx="8"/><text x="1180.0" y="314.0">external</text></g>
+<g class="open" data-href="https://linear.app/acme/issue/OTHER-77"><title>Open in Linear</title><rect x="1406.0" y="246.0" width="20" height="20" rx="5"/><path d="M1412.0 260.0 L1420.0 252.0 M1414.0 252.0 H1420.0 V258.0"/></g>
 </g></a>
 <text class="sub" x="1164" y="370">No dependency (2 issues)</text>
 <a href="https://linear.app/acme/issue/DEMO-8" xlink:href="https://linear.app/acme/issue/DEMO-8" target="_blank" rel="noopener" data-id="DEMO-8"><g class="backlog"><title>DEMO-8: Unrelated copy fix
@@ -249,16 +267,16 @@ State: canceled</title><rect class="box" x="1268" y="382" width="96" height="24"
     fo.appendChild(box); svg.appendChild(fo);
     var h = box.offsetHeight + 2; fo.setAttribute('height', h);
     var a = toSvg(0, 0), b = toSvg(window.innerWidth, window.innerHeight), p = toSvg(ev.clientX, ev.clientY);
-    var right = Math.min(b.x, vb.width), bottom = Math.min(b.y, vb.height);
+    var right = Math.min(b.x, base[2]), bottom = Math.min(b.y, base[1]);
     var x = p.x + 16, y = p.y + 16;
     if (x + 380 > right) x = p.x - 396; if (y + h > bottom) y = bottom - h - 8;
     x = Math.max(a.x + 8, x); y = Math.max(a.y + 8, y);
     fo.setAttribute('x', x); fo.setAttribute('y', y);
     if (y + h + 8 > vb.height) grow(y + h + 8);   // a small graph: let the drawing grow under the panel
   }
-  var vb = svg.viewBox.baseVal, base = [svg.getAttribute('height'), vb.height];
-  function grow(hgt) { svg.setAttribute('height', hgt); svg.setAttribute('viewBox', '0 0 ' + vb.width + ' ' + hgt); }
-  function shrink() { if (svg.getAttribute('height') != base[0]) { svg.setAttribute('height', base[0]);
+  var vb = svg.viewBox.baseVal, base = [svg.getAttribute('height'), vb.height, vb.width], saved = null, pinned = null, cam = 0;
+  function grow(hgt) { if (saved) return; svg.setAttribute('height', hgt); svg.setAttribute('viewBox', '0 0 ' + vb.width + ' ' + hgt); }
+  function shrink() { if (!saved && svg.getAttribute('height') != base[0]) { svg.setAttribute('height', base[0]);
     svg.setAttribute('viewBox', '0 0 ' + vb.width + ' ' + base[1]); } }
   var cards = {}, links = Array.prototype.slice.call(document.querySelectorAll('path[data-to]'));
   Array.prototype.forEach.call(document.querySelectorAll('a[data-id]'), function (a) { cards[a.getAttribute('data-id')] = a; });
@@ -274,14 +292,87 @@ State: canceled</title><rect class="box" x="1268" y="382" width="96" height="24"
       if (t === id && one[f]) mark(e, 'hl1'); else if ((one[t] || two[t]) && (one[f] || two[f])) mark(e, 'hl2'); });
   }
   function unfocus() { svg.classList.remove('focus'); lit.forEach(function (x) { x[0].classList.remove(x[1]); }); lit = []; }
+  // Click on a card: pin its connections (what blocks it and what it blocks, along the whole chain), fade the
+  // rest and move the viewBox so they all sit centred in the window, as one camera move. Click again, click the
+  // background or press Escape to go back where the page was.
+  var next = {};
+  links.forEach(function (e) { if (!e.hasAttribute('data-blocks')) return;
+    var f = e.getAttribute('data-from'); (next[f] = next[f] || []).push(e.getAttribute('data-to')); });
+  function downstream(id) {
+    var direct = (next[id] || []).filter(function (x) { return x !== id; }), seen = {}, todo = direct.slice(), rest = [];
+    direct.forEach(function (x) { seen[x] = 1; });
+    while (todo.length) { (next[todo.pop()] || []).forEach(function (x) {
+      if (!seen[x] && x !== id) { seen[x] = 1; rest.push(x); todo.push(x); } }); }
+    return {direct: direct, rest: rest};
+  }
+  function view() { var v = svg.viewBox.baseVal; return [v.x, v.y, v.width, v.height]; }
+  function go(to, done) {
+    clearTimeout(cam); var from = view(), t0 = null;   // timers, not requestAnimationFrame: that one stops in a hidden tab
+    function step(t) {
+      if (t0 === null) t0 = t; var k = Math.min(1, (t - t0) / 380);
+      k = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      svg.setAttribute('viewBox', from.map(function (a, i) { return a + (to[i] - a) * k; }).join(' '));
+      if (k < 1) cam = setTimeout(function () { step(performance.now()); }, 16); else if (done) done();
+    }
+    step(performance.now());
+  }
+  function fit(ids) {   // the viewBox that centres these cards; never magnified past 1:1
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, pad = 48;
+    ids.forEach(function (i) { var r = cards[i].querySelector('rect.box').getBBox();
+      x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.width); y1 = Math.max(y1, r.y + r.height); });
+    var W = window.innerWidth || 1280, H = window.innerHeight || 800, w = Math.max(x1 - x0 + 2 * pad, W), h = w * H / W;   // 0 in a hidden pane
+    if (h < y1 - y0 + 2 * pad) { h = y1 - y0 + 2 * pad; w = h * W / H; }
+    return [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h];
+  }
+  function pin(id, d) {
+    hide(); unfocus(); focus(id, d);
+    var dn = downstream(id), ids = [id].concat(d.blockers, d.upstream, dn.direct, dn.rest), set = {};
+    ids.forEach(function (i) { set[i] = 1; });
+    dn.direct.forEach(function (b) { if (cards[b]) mark(cards[b], 'hl1'); });
+    dn.rest.forEach(function (b) { if (cards[b]) mark(cards[b], 'hl2'); });
+    links.forEach(function (e) { if (!e.hasAttribute('data-blocks') || e.classList.contains('hl1')) return;
+      var f = e.getAttribute('data-from'), t = e.getAttribute('data-to');
+      if (f === id && set[t]) mark(e, 'hl1'); else if (set[f] && set[t]) mark(e, 'hl2'); });
+    if (!saved) { saved = {x: window.scrollX, y: window.scrollY, w: svg.getAttribute('width'), h: svg.getAttribute('height'),
+        vb: svg.getAttribute('viewBox')};
+      svg.setAttribute('width', window.innerWidth); svg.setAttribute('height', window.innerHeight);
+      svg.setAttribute('viewBox', [saved.x, saved.y, window.innerWidth, window.innerHeight].join(' ')); }
+    svg.classList.add('pinned'); pinned = id;
+    go(fit(ids.filter(function (i) { return cards[i]; })));
+  }
+  function leave() {
+    if (!pinned) return; pinned = null; unfocus(); svg.classList.remove('pinned');
+    var s = saved; go([s.x, s.y, window.innerWidth, window.innerHeight], function () {
+      svg.setAttribute('width', s.w); svg.setAttribute('height', s.h); svg.setAttribute('viewBox', s.vb);
+      window.scrollTo(s.x, s.y); saved = null; });
+  }
+  svg.addEventListener('click', function (ev) { if (pinned && !(ev.target.closest && ev.target.closest('a[data-id]'))) leave(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') leave(); });
+  // The graph glyph asks the page around (the serve page's iframe) to unroll this card's neighbours.
+  Array.prototype.forEach.call(document.querySelectorAll('.grow'), function (g) {
+    g.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation();
+      if (window.parent !== window) window.parent.postMessage({linearExpand: g.getAttribute('data-expand')}, location.origin); });
+  });
+  var want = /[#&]focus=([^&]+)/.exec(location.hash), card = want && cards[decodeURIComponent(want[1])];
+  if (card) setTimeout(function () { card.scrollIntoView({block: 'center', inline: 'center'}); }, 0);
+  Array.prototype.forEach.call(document.querySelectorAll('.open'), function (g) {
+    g.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation();
+      window.open(g.getAttribute('data-href'), '_blank', 'noopener'); });
+  });
   Array.prototype.forEach.call(document.querySelectorAll('a[data-id]'), function (a) {
     var d = data[a.getAttribute('data-id')]; if (!d) return;
     var t = a.querySelector('title'); if (t) t.remove();   // the panel replaces the native tooltip
     var last = null;
-    a.addEventListener('mouseenter', function (ev) { last = ev; clearTimeout(timer); focus(d.id, d);
+    a.addEventListener('mouseenter', function (ev) { last = ev; clearTimeout(timer);   // hover previews, only a click lights
       timer = setTimeout(function () { show(d, last); }, 200); });
     a.addEventListener('mousemove', function (ev) { last = ev; });
-    a.addEventListener('mouseleave', function () { hide(); unfocus(); });
+    a.addEventListener('mouseleave', function () { hide(); });
+    a.addEventListener('click', function (ev) {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return;                 // a modified click still opens the issue
+      if (pinned === d.id) { ev.preventDefault(); leave(); return; }
+      if (!d.blockers.length && !(next[d.id] || []).length) return;        // nothing connected: follow the link as before
+      ev.preventDefault(); pin(d.id, d);
+    });
   });
 })();]]></script>
 </svg>

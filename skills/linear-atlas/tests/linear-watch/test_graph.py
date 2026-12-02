@@ -293,6 +293,25 @@ class GraphCommandTest(GraphCase):
             lw.main(["--state-dir", str(self.state), "graph"])
 
 
+class StateGraphTest(GraphCase):
+    def test_a_status_filter_writes_its_own_svg_and_leaves_the_project_pair_alone(self):
+        self.ok("graph", "--project", PROJECT_URL)
+        before = (self.graphs / f"{SLUG}.svg").read_text()
+        out = self.ok("graph", "--project", PROJECT_URL, "--state", "In Progress", "--state", "In Review")
+        stem = f"{SLUG}.in-progress+in-review"
+        self.assertEqual(self.graph_files(), sorted([f"{SLUG}.json", f"{SLUG}.svg", f"{stem}.svg"]))
+        self.assertEqual((self.graphs / f"{SLUG}.svg").read_text(), before)
+        self.assertIn(stem, out)
+        argv = self.deps_calls()[-1]["argv"]
+        self.assertEqual(argv[-4:], ["--state", "In Progress", "--state", "In Review"])
+        self.assertNotIn("--json-out", argv)
+
+    def test_the_project_rebuild_still_targets_its_own_pair(self):
+        self.ok("graph", "--project", PROJECT_URL, "--state", "Done")
+        self.ok("graph", "--project", PROJECT_URL)
+        self.assertEqual(self.graph_files(), sorted([f"{SLUG}.done.svg", f"{SLUG}.json", f"{SLUG}.svg"]))
+
+
 class AtomicReplaceTest(GraphCase):
     def seed_old(self) -> None:
         self.graphs.mkdir()

@@ -91,46 +91,11 @@ def facets(data):
         pr[i.get("priority") or 0] = pr.get(i.get("priority") or 0, 0) + 1
     priorities = [{"value": p, "name": ld.PRIORITY_NAMES.get(p, str(p)), "count": pr[p]}
                   for p in sorted(pr, key=lambda p: (p == 0, p))]   # urgent first, "no priority" last
-    return {"milestones": milestones, "labels": labels, "priorities": priorities}
+    return {"milestones": milestones, "labels": labels, "priorities": priorities,
+            "states": ld.state_facets(data["issues"])}
 
 
-def filter_data(data, milestones, labels, neighbors=False, priorities=None):
-    """Keep the issues in one of `milestones` ("" means none) AND carrying one of `labels`; None = no filter.
-    With `neighbors`, also keep the issues one blocking link away from a kept one (the context a filter
-    would otherwise cut), and only the links that touch a kept issue. Links to issues that are not shown
-    become external links, which the renderer drops or shows."""
-    seeds = []
-    for i in data["issues"]:
-        if milestones is not None and (i.get("milestone") or "") not in milestones:
-            continue
-        if labels is not None and not ({l["name"] for l in i.get("labels") or []} & labels):
-            continue
-        if priorities is not None and (i.get("priority") or 0) not in priorities:
-            continue
-        seeds.append(i)
-    seed_ids = {i["identifier"] for i in seeds}
-    keep = seeds
-    if neighbors:
-        near = set()
-        for r in data["relations"]:
-            if r["type"] not in ("blocks", "blocked_by"):
-                continue
-            if r["from"] in seed_ids:
-                near.add(r["to"])
-            if r["to"] in seed_ids:
-                near.add(r["from"])
-        keep = [i for i in data["issues"] if i["identifier"] in seed_ids or i["identifier"] in near]
-    kept = {i["identifier"] for i in keep}
-    out = dict(data, issues=keep)
-    out["external"] = dict(data.get("external", {}))
-    out["external_labels"] = dict(data.get("external_labels", {}))
-    for i in data["issues"]:
-        if i["identifier"] not in kept:
-            out["external"][i["identifier"]] = i["title"]
-            out["external_labels"][i["identifier"]] = i.get("labels") or []
-    out["relations"] = [r for r in data["relations"] if r["from"] in seed_ids or r["to"] in seed_ids] \
-        if neighbors else [r for r in data["relations"] if r["from"] in kept or r["to"] in kept]
-    return out
+filter_data = ld.filter_data  # moved to linear_deps so the CLI can filter too
 
 
 class ProjectCache:
@@ -156,10 +121,10 @@ class ProjectCache:
 
 
 def render_filtered(data, workspace, milestones, labels, hide_isolated, show_external, neighbors=False,
-                    priorities=None):
-    shown = filter_data(data, milestones, labels, neighbors, priorities)
+                    priorities=None, states=None, expand=()):
+    shown = filter_data(data, milestones, labels, neighbors, priorities, states, expand)
     graph = ld.build_graph(shown, False, "show" if show_external else "drop", bands=True)
-    return ld.render_svg(shown, graph, workspace, hide_isolated)
+    return ld.render_svg(shown, graph, workspace, hide_isolated, expandable=True)
 
 
 def multi(params, name):
@@ -221,7 +186,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.send(200, json.dumps(body), "application/json")
                 svg = render_filtered(data, self.workspace, multi(params, "milestone"), multi(params, "label"),
                                       one("hide_isolated") == "1", one("external") == "1",
-                                      one("neighbors", "1") == "1", ints(multi(params, "priority")))
+                                      one("neighbors", "1") == "1", ints(multi(params, "priority")),
+                                      multi(params, "state"), params.get("expand") or ())
                 return self.send(200, svg, "image/svg+xml")
         except SystemExit as exc:  # fetch_live and gql report API trouble this way
             return self.fail(502, str(exc))
@@ -232,7 +198,8 @@ def serve_main(argv):
     import argparse
     ap = argparse.ArgumentParser(
         prog="linear_deps.py serve",
-        description="Serve a local page: pick one of your Linear projects, filter it by milestone and label.")
+        description="Serve a local page: pick one of your Linear projects, filter it by milestone, priority, "
+                    "status and label, and unroll the linked issues card by card.")
     ap.add_argument("--workspace", help="Linear workspace slug used for issue links (default: read from the first project)")
     ap.add_argument("--host", default="127.0.0.1",
                     help="address to bind (default 127.0.0.1; use 0.0.0.0 only inside a container with a localhost-only port mapping)")
@@ -311,7 +278,8 @@ label small{color:var(--mute);margin-left:auto}
   <label><input type="checkbox" id="iso"> hide issues without dependency</label>
   <label title="Also draw the issues one blocking link away from the filtered ones"><input type="checkbox" id="nb" checked> keep direct neighbors</label>
   <label><input type="checkbox" id="ext"> show outside links</label>
-  <button id="refresh" title="Refetch from Linear">Refresh</button>
+  <button id="reset" title="Fold back every card unrolled by hand: the view the filters alone give">Reset view</button>
+  <button id="refresh" title="Refetch from Linear (keeps the filters and the unrolled cards)">Refresh</button>
   <span id="sync" title="Last pull from Linear into the local cache"></span>
   <span id="msg"></span>
 </header>
@@ -321,7 +289,11 @@ label small{color:var(--mute);margin-left:auto}
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const state = {milestones: new Set(), priorities: new Set(), labels: new Set(), facets: null};
+// The view = base (what the filters select, plus their direct neighbours dimmed) + the cards unrolled by
+// hand (`expanded`, in click order). Any filter change rebuilds the base and folds the unrolled cards back;
+// Reset folds them back too; Refresh rereads Linear and keeps both.
+const state = {milestones: new Set(), priorities: new Set(), states: new Set(), labels: new Set(), facets: null,
+  expanded: [], focus: null};
 const say = (t, err) => { $('msg').textContent = t || ''; $('msg').className = err ? 'err' : ''; };
 async function api(path) {
   const r = await fetch(path);
@@ -335,6 +307,8 @@ function query(refresh) {
   // an untouched category sends nothing (no filter); a partly ticked one sends only the ticked values
   if (state.milestones.size < f.milestones.length) state.milestones.forEach(m => q.append('milestone', m));
   if (state.priorities.size < f.priorities.length) state.priorities.forEach(p => q.append('priority', p));
+  if (state.states.size < f.states.length) state.states.forEach(s => q.append('state', s));
+  state.expanded.forEach(id => q.append('expand', id));
   if (state.labels.size) state.labels.forEach(l => q.append('label', l));
   if ($('iso').checked) q.set('hide_isolated', '1');
   if ($('ext').checked) q.set('external', '1');
@@ -346,15 +320,20 @@ function draw(refresh) {
   if (!state.facets) return;
   if (state.milestones.size === 0 && state.facets.milestones.length) { $('view').srcdoc = ''; say('No milestone ticked.'); return; }
   if (state.priorities.size === 0 && state.facets.priorities.length) { $('view').srcdoc = ''; say('No priority ticked.'); return; }
+  if (state.states.size === 0 && state.facets.states.length) { $('view').srcdoc = ''; say('No status ticked.'); return; }
   say('Drawing…');
   $('view').onload = () => say('');
   $('view').removeAttribute('srcdoc');   // a srcdoc attribute, even empty, wins over src: the graph would never come back
-  $('view').src = '/graph.svg?' + query(refresh);
+  $('reset').disabled = !state.expanded.length;
+  $('reset').textContent = state.expanded.length ? 'Reset view (' + state.expanded.length + ')' : 'Reset view';
+  // the hash re-centres the drawing on the card just unrolled (the iframe reloads at its top-left)
+  $('view').src = '/graph.svg?' + query(refresh) + (state.focus ? '#focus=' + encodeURIComponent(state.focus) : '');
 }
+function rebase() { state.expanded = []; state.focus = null; draw(false); }   // a filter changed: new base
 function box(kind, value, text, count, on, onchange) {
   const l = document.createElement('label');
   const c = document.createElement('input'); c.type = 'checkbox'; c.checked = on;
-  c.onchange = () => { const s = state[kind]; c.checked ? s.add(value) : s.delete(value); if (onchange) onchange(); draw(false); };
+  c.onchange = () => { const s = state[kind]; c.checked ? s.add(value) : s.delete(value); if (onchange) onchange(); rebase(); };
   const s = document.createElement('span'); s.textContent = text;
   const n = document.createElement('small'); n.textContent = count;
   l.append(c, s, n); return l;
@@ -363,15 +342,16 @@ function box(kind, value, text, count, on, onchange) {
 // box of the section in one redraw; it shows the in-between state when only some are ticked.
 function section(a, title, kind, items) {
   const h = document.createElement('h2'), master = document.createElement('input');
-  master.type = 'checkbox'; master.checked = true; master.title = 'Tick / untick all';
+  master.type = 'checkbox'; master.title = 'Tick / untick all';
   const t = document.createElement('span'); t.textContent = title;
   h.append(master, t); h.style.display = 'flex'; h.style.gap = '6px'; h.style.alignItems = 'center'; a.append(h);
   const inputs = [];
   const sync = () => { const n = state[kind].size; master.checked = n === items.length; master.indeterminate = n > 0 && n < items.length; };
-  items.forEach(it => { const b = box(kind, it.value, it.text, it.count, true, sync); inputs.push(b.firstChild); a.append(b); });
+  items.forEach(it => { const b = box(kind, it.value, it.text, it.count, state[kind].has(it.value), sync); inputs.push(b.firstChild); a.append(b); });
+  sync();
   master.onchange = () => {
     state[kind] = new Set(master.checked ? items.map(it => it.value) : []);
-    inputs.forEach(i => { i.checked = master.checked; }); master.indeterminate = false; draw(false);
+    inputs.forEach(i => { i.checked = master.checked; }); master.indeterminate = false; rebase();
   };
 }
 async function load(refresh) {
@@ -381,16 +361,24 @@ async function load(refresh) {
     const f = await api('/api/facets?project=' + encodeURIComponent(slug) + (refresh ? '&refresh=1' : ''));
     $('sync').textContent = f.sync ? (f.sync.error ? '⚠ ' + f.sync.error + ' · ' : '') +
       (f.sync.synced_at ? 'synced ' + new Date(f.sync.synced_at).toLocaleTimeString() : '') : '';
-    state.facets = f; state.milestones = new Set(f.milestones.map(m => m.name));
-    state.priorities = new Set(f.priorities.map(p => String(p.value))); state.labels = new Set();
+    // a Refresh keeps what was ticked (new values come ticked), a project change starts from everything ticked
+    const old = refresh ? state.facets : null;
+    const keep = (kind, values, before) => new Set(values.filter(v => !before || !before.includes(v) || state[kind].has(v)));
+    state.milestones = keep('milestones', f.milestones.map(m => m.name), old && old.milestones.map(m => m.name));
+    state.priorities = keep('priorities', f.priorities.map(p => String(p.value)), old && old.priorities.map(p => String(p.value)));
+    state.states = keep('states', f.states.map(s => s.name), old && old.states.map(s => s.name));
+    state.labels = old ? new Set([...state.labels].filter(l => f.labels.some(x => x.name === l))) : new Set();
+    if (!old) { state.expanded = []; state.focus = null; }
+    state.facets = f;
     const a = $('filters'); a.replaceChildren();
     section(a, 'Milestones', 'milestones', f.milestones.map(m => ({value: m.name, text: m.name || '(no milestone)', count: m.count})));
     section(a, 'Priority', 'priorities', f.priorities.map(p => ({value: String(p.value), text: p.name, count: p.count})));
+    section(a, 'Status', 'states', f.states.map(s => ({value: s.name, text: s.name, count: s.count})));
     const h2 = document.createElement('h2'); h2.textContent = 'Labels (any of)'; a.append(h2);
     let group = Symbol();
     f.labels.forEach(l => {
       if (l.group !== group) { group = l.group; const g = document.createElement('div'); g.className = 'group'; g.textContent = l.group || 'Ungrouped'; a.append(g); }
-      a.append(box('labels', l.name, l.name, l.count, false));
+      a.append(box('labels', l.name, l.name, l.count, state.labels.has(l.name)));
     });
     draw(false);
   } catch (e) { say(e.message, true); }
@@ -405,7 +393,15 @@ async function load(refresh) {
   } catch (e) { say(e.message, true); }
 })();
 $('project').onchange = () => { try { localStorage.setItem('linear-deps-project', $('project').value); } catch (e) {} load(false); };
-$('iso').onchange = $('ext').onchange = $('nb').onchange = () => draw(false);
+$('iso').onchange = $('ext').onchange = $('nb').onchange = () => rebase();
 $('refresh').onclick = () => load(true);
+$('reset').onclick = () => rebase();
+// the graph glyph of a card, inside the iframe, asks to unroll that card's neighbours
+window.addEventListener('message', ev => {
+  if (ev.source !== $('view').contentWindow || ev.origin !== location.origin) return;
+  const id = ev.data && ev.data.linearExpand; if (typeof id !== 'string' || !id) return;
+  if (!state.expanded.includes(id)) state.expanded.push(id);
+  state.focus = id; draw(false);
+});
 </script></body></html>
 """

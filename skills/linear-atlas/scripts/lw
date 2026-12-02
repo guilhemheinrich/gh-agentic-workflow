@@ -2277,8 +2277,8 @@ def _graph_failure(message: str, key: str | None) -> str:
     return " ".join(message.split())[:GRAPH_MESSAGE_MAX]
 
 
-def _render_graph(slug: str, url: str, svg: Path, js: Path) -> GraphOutcome:
-    """One renderer run, then the swap. Never raises; failed leaves svg and js alone."""
+def _render_graph(slug: str, url: str, svg: Path, js: Path | None, extra: tuple = ()) -> GraphOutcome:
+    """One renderer run, then the swap. Never raises; failed leaves svg and js alone. js=None: SVG only."""
     key = load_linear_key()
     started = time.monotonic()
 
@@ -2301,7 +2301,8 @@ def _render_graph(slug: str, url: str, svg: Path, js: Path) -> GraphOutcome:
         folder.mkdir(parents=True, exist_ok=True)
         try:
             proc = subprocess.run(
-                [sys.executable, renderer, url, "-o", str(tmp_svg), "--json-out", str(tmp_json)],
+                [sys.executable, renderer, url, "-o", str(tmp_svg),
+                 *(("--json-out", str(tmp_json)) if js else ()), *extra],
                 capture_output=True, text=True, timeout=timeout, cwd="/",
                 env=dict(os.environ, LINEAR_API_KEY=key),
             )
@@ -2312,9 +2313,10 @@ def _render_graph(slug: str, url: str, svg: Path, js: Path) -> GraphOutcome:
         if proc.returncode != 0:
             lines = [l for l in (proc.stderr or proc.stdout or "").splitlines() if l.strip()]
             return failed(f"renderer exit {proc.returncode}: {lines[-1] if lines else 'no output'}")
-        if not tmp_svg.is_file() or tmp_svg.stat().st_size == 0 or not tmp_json.is_file():
+        if not tmp_svg.is_file() or tmp_svg.stat().st_size == 0 or (js and not tmp_json.is_file()):
             return failed("renderer exited 0 but wrote no graph")
-        os.replace(tmp_json, js)
+        if js:
+            os.replace(tmp_json, js)
         os.replace(tmp_svg, svg)
     except OSError as exc:
         return failed(f"cannot write the graph: {exc.strerror or exc}")
@@ -2423,6 +2425,22 @@ def graph_doctor_checks(state_dir: Path) -> list[tuple[str, str]]:
     return checks
 
 
+def state_graph_stem(project_url: str, states: list[str]) -> str:
+    """`<stem>.<status>[+<status>]`: a filtered picture never takes the place of the whole project's."""
+    tags = sorted({re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "state" for s in states})
+    return f"{graph_stem(project_url)}.{'+'.join(tags)}"
+
+
+def render_state_graph(url: str, states: list[str]) -> GraphOutcome:
+    """A one-off picture filtered on statuses, next to the project's graph and never instead of it:
+    no lock, no coalescing, never rebuilt on a state move (the hook path never passes --state).
+    SVG only: the JSON export is the whole project anyway, and a second .json naming the same
+    project would make graph_stem() pick this stem for the project's own rebuild."""
+    stem = state_graph_stem(url, states)
+    extra = tuple(x for s in states for x in ("--state", s))
+    return _render_graph(stem, url, graph_dir() / f"{stem}.svg", None, extra)
+
+
 def cmd_graph(conn: sqlite3.Connection, args) -> int:
     state_dir = Path(conn.execute("PRAGMA database_list").fetchone()["file"]).parent
     conn.close()  # rebuild_graph opens its own connection
@@ -2432,7 +2450,10 @@ def cmd_graph(conn: sqlite3.Connection, args) -> int:
             url = args.project if "://" in args.project else resolve_project_url(slug_id, state_dir)
         else:
             slug_id, url = resolve_issue_project(normalize_issue(args.issue), state_dir)
-        outcome = rebuild_graph(state_dir, slug_id, url, create=not args.no_create)
+        if args.state:
+            outcome = render_state_graph(url, args.state)
+        else:
+            outcome = rebuild_graph(state_dir, slug_id, url, create=not args.no_create)
     except TransportError as exc:
         print(f"lw: {exc}", file=sys.stderr)
         return 1
@@ -2460,6 +2481,11 @@ def register_graph(sub, common) -> None:
     p.add_argument(
         "--no-create", action="store_true",
         help="never create a file: rebuild only a watched project or an existing graph",
+    )
+    p.add_argument(
+        "--state", action="append", metavar="NAME",
+        help='draw only this status ("In Progress"; repeatable) plus the linked issues dimmed, into'
+        " <slug>.<status>.svg; the project's own <slug>.svg is left alone",
     )
     p.set_defaults(func=cmd_graph)
 

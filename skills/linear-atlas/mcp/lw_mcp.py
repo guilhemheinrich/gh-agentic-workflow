@@ -73,6 +73,14 @@ def _unsubscribe(a):
     return ["unsubscribe", "--session", a["session"], *_target(a, True)]
 
 
+def _graph_args(a):
+    states = a.get("state") or []
+    if isinstance(states, str):
+        states = [states]
+    return (["graph", *_target(a)] + (["--no-create"] if a.get("no_create") else [])
+            + [x for s in states for x in ("--state", s)])
+
+
 def _own_write(a):
     if a.get("comment"):
         return ["own-write", "--comment", a["comment"]]
@@ -116,10 +124,14 @@ TOOLS = {
     "lw_doctor": ("Check the watcher: binary, credential, heartbeat, transport. Never calls Linear.", {}, [],
                   lambda a: ["doctor"]),
     "lw_graph": (
-        "Rebuild a project's dependency graph (SVG + JSON in ~/linear-graphs).",
-        {**TARGET, "no_create": {"type": "boolean", "description": "never create a file, only rebuild an existing one"}},
+        "Rebuild a project's dependency graph (SVG + JSON in ~/linear-graphs). With `state`, draw only the "
+        "issues in those statuses plus their linked issues dimmed, into <slug>.<status>.svg (the project's "
+        "own <slug>.svg is left alone).",
+        {**TARGET, "no_create": {"type": "boolean", "description": "never create a file, only rebuild an existing one"},
+         "state": {"type": "array", "items": {"type": "string"},
+                   "description": 'status names to keep, as Linear shows them ("In Progress", "In Review")'}},
         [],
-        lambda a: ["graph", *_target(a)] + (["--no-create"] if a.get("no_create") else [])),
+        _graph_args),
 }
 
 
