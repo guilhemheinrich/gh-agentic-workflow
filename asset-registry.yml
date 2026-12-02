@@ -1309,6 +1309,12 @@ assets:
       output, error or audit-journal line ever contains a value. Use when an agent needs a secret from one .env,
       .env.staging or similar file copied into another, or must locate where a key is defined, and the read-deny rules
       on dotenv files must stay in place.
+    mcp:
+      - name: env-keys
+        command: python3
+        args:
+          - -I
+          - ${CLAUDE_PLUGIN_ROOT}/skills/env-keys-mcp/scripts/env_keys_mcp.py
     category: tools-and-configurations
     plugin: agent-tooling
   - path: skills/lsp-mcp/

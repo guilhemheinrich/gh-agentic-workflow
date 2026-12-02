@@ -66,6 +66,12 @@ Keep that rule; this server is the sanctioned path around it, not a replacement.
 
 ## Register it (Claude Code)
 
+The `agent-tooling` plugin ships it: enabling the plugin loads the `env-keys`
+server from its generated `.mcp.json`, with no `claude mcp add`. The tools then
+appear as `mcp__plugin_agent-tooling_env-keys__scan`, `__compare` and `__copy`.
+
+Outside the plugin, register it by hand:
+
 ```bash
 claude mcp add env-keys -- python3 -I /absolute/path/to/skills/env-keys-mcp/scripts/env_keys_mcp.py
 ```

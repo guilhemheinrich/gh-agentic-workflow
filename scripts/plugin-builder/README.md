@@ -28,7 +28,8 @@ server. The builder writes them to `dist/plugins/<plugin>/.mcp.json` (`{"mcpServ
 Claude Code loads when the plugin is enabled, so users need no `claude mcp add`. Write script paths as
 `${CLAUDE_PLUGIN_ROOT}/skills/<skill>/...`: the build fails if the plugin does not ship that file, if
 two servers of one plugin share a name, or if `mcp` is set on a non-skill. Today: `lw`
-(`linear-atlas`) and `prw` (`pr-watch`), both in `agent-sessions`.
+(`linear-atlas`) and `prw` (`pr-watch`), both in `agent-sessions`, and `env-keys`
+(`env-keys-mcp`) in `agent-tooling`.
 
 ## Versioning
 
@@ -190,7 +191,7 @@ built asset sets `plugin` explicitly. `modelo-internal` exists in the registry b
 
 ### `agent-tooling`
 
-- Skills: `claude-plugin-release`, `eslint-solid-nestjs`, `lsp-mcp`, `static-validation-hooks`
+- Skills: `claude-plugin-release`, `env-keys-mcp`, `eslint-solid-nestjs`, `lsp-mcp`, `static-validation-hooks`
 
 ### `audit`
 
