@@ -1293,6 +1293,24 @@ assets:
       anti-patterns. Use when building or debugging Lit WCs.
     category: frameworks-and-libraries
     plugin: frontend
+  - path: skills/env-keys-mcp/
+    type: skill
+    tags:
+      - environment
+      - mcp
+      - python
+      - security
+      - tooling
+    description: >-
+      Local stdio MCP server (Python, standard library only) that lets an agent find which dotenv file holds which KEY
+      and move values between dotenv files without ever seeing a value. Tools: scan (key names + file + git-ignore
+      state under an allowed root), compare (shared / different / only-in-one keys, booleans only) and copy
+      (server-side copy of named keys into a git-ignored dotenv file, with dry_run, overwrite flag and rename). No
+      output, error or audit-journal line ever contains a value. Use when an agent needs a secret from one .env,
+      .env.staging or similar file copied into another, or must locate where a key is defined, and the read-deny rules
+      on dotenv files must stay in place.
+    category: tools-and-configurations
+    plugin: agent-tooling
   - path: skills/lsp-mcp/
     type: skill
     tags:
