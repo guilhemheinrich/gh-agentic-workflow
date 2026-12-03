@@ -66,6 +66,12 @@ class McpTests(unittest.TestCase):
         self.assertTrue(out["isError"])
         self.assertIn("project", out["content"][0]["text"])
 
+    def test_graph_passes_the_status_filter(self):
+        out, err = self.call("lw_graph", {"project": "broker-pa", "state": ["In Progress", "In Review"]})
+        self.assertFalse(err)
+        self.assertEqual(out["stdout"],
+                         "ARGV graph --project broker-pa --state In Progress --state In Review")
+
     def test_workspace_is_passed_to_subscribe_list_and_doctor(self):
         out, _ = self.call("lw_subscribe", {"session": "s1", "project": "0123456789ab", "workspace": "other"})
         self.assertEqual(out["stdout"], "ARGV subscribe --session s1 --project 0123456789ab --workspace other")

@@ -483,7 +483,7 @@ class UpstreamTests(unittest.TestCase):
         ends = {(p.getAttribute("data-from"), p.getAttribute("data-to")) for p in doc.getElementsByTagName("path")
                 if p.getAttribute("data-blocks")}
         self.assertEqual(ends, ld.build_graph(data, False, "drop")["block"])
-        self.assertIn("on hover: direct blocker", text)
+        self.assertIn("on click: direct link", text)
 
     def test_highlight_works_without_descriptions(self):
         with tempfile.TemporaryDirectory() as d:
@@ -493,6 +493,24 @@ class UpstreamTests(unittest.TestCase):
                 text = fh.read()
         self.assertIn('"blockers": ["DEMO-2"]', text)
         self.assertIn("function focus(", text)
+
+
+class StateFilterCliTests(unittest.TestCase):
+    def test_state_draws_the_status_and_its_neighbours_dimmed_but_exports_everything(self):
+        ms = os.path.join(HERE, "fixtures", "linear-deps-milestones.json")
+        with tempfile.TemporaryDirectory() as d:
+            svg, js = os.path.join(d, "g.svg"), os.path.join(d, "g.json")
+            p = run_cli(URL, "--from-json", ms, "-o", svg, "--json-out", js, "--state", "Done")
+            self.assertEqual(p.returncode, 0, p.stderr)
+            with open(svg, encoding="utf-8") as fh:
+                text = fh.read()
+            with open(js, encoding="utf-8") as fh:
+                export = json.load(fh)
+        minidom.parseString(text)
+        self.assertEqual(set(re.findall(r'data-id="([^"]+)"', text)), {"MS-1", "MS-2"})
+        self.assertIn('data-id="MS-2" class="ctx"', text)
+        self.assertNotIn('class="grow"', text)
+        self.assertLessEqual({i["identifier"] for i in load(ms)["issues"]}, {n["identifier"] for n in export["nodes"]})
 
 
 PASS = os.path.join(HERE, "fixtures", "linear-deps-types-pass.json")

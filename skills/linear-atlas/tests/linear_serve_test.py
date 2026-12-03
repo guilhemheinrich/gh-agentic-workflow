@@ -121,6 +121,56 @@ class FilterTest(unittest.TestCase):
         data = load()
         self.assertEqual(ls.filter_data(data, None, None, neighbors=True)["issues"], data["issues"])
 
+    def test_state_filter_matches_the_status_name_linear_shows(self):
+        out = ls.filter_data(load(), None, None, states={"In Progress"})
+        self.assertEqual([i["identifier"] for i in out["issues"]], ["MS-2"])
+
+    def test_neighbours_of_a_status_filter_are_dimmed_copies(self):
+        data = load()
+        out = ls.filter_data(data, None, None, neighbors=True, states={"Done"})
+        self.assertEqual({i["identifier"]: bool(i.get("context")) for i in out["issues"]},
+                         {"MS-1": False, "MS-2": True})
+        self.assertFalse(any("context" in i for i in data["issues"]))   # the cached input is never touched
+        self.assertEqual(out["expandable"], {"MS-2": 1})                 # MS-5 waits behind MS-2
+
+    def test_expand_unrolls_the_neighbours_of_a_card_with_their_links(self):
+        out = ls.filter_data(load(), None, None, neighbors=True, states={"Done"}, expand=["MS-2"])
+        self.assertEqual({i["identifier"] for i in out["issues"] if i.get("context")}, {"MS-2", "MS-5"})
+        self.assertIn(("MS-2", "MS-5"), {(r["from"], r["to"]) for r in out["relations"]})
+        self.assertEqual(out["expandable"], {})
+        again = ls.filter_data(load(), None, None, neighbors=True, states={"Done"})
+        self.assertNotIn("MS-5", {i["identifier"] for i in again["issues"]})   # reset = the base alone
+
+    def test_expand_ignores_ids_outside_the_project(self):
+        base = ls.filter_data(load(), None, None, neighbors=True, states={"Done"})
+        out = ls.filter_data(load(), None, None, neighbors=True, states={"Done"}, expand=["OTHER-1", "NOPE"])
+        self.assertEqual(out["issues"], base["issues"])
+
+    def test_facets_list_statuses_in_workflow_order(self):
+        f = ls.facets(load())
+        self.assertEqual([(s["name"], s["count"]) for s in f["states"]],
+                         [("Todo", 7), ("In Progress", 1), ("Done", 1)])
+
+    def test_dimmed_cards_and_the_graph_glyph_only_in_the_served_view(self):
+        data = load()
+        svg = ls.render_filtered(data, "acme", None, None, False, False, True, states={"Done"})
+        minidom.parseString(svg)
+        self.assertIn('data-id="MS-2" class="ctx"', svg)
+        self.assertNotIn('data-id="MS-1" class="ctx"', svg)
+        self.assertIn('class="edge ctx"', svg)
+        self.assertEqual(re.findall(r'class="grow" data-expand="([^"]+)"', svg), ["MS-2"])
+        self.assertIn("linearExpand", svg)
+        shown = ls.filter_data(data, None, None, True, states={"Done"})
+        plain = ld.render_svg(shown, ld.build_graph(shown, False, "drop", bands=True), "acme", False)
+        self.assertNotIn('class="grow"', plain)           # a standalone file cannot redraw itself
+
+    def test_hover_previews_but_only_a_click_lights_the_chain(self):
+        data = load()
+        svg = ld.render_svg(data, ld.build_graph(data, False, "drop", bands=True), "acme", False)
+        self.assertNotIn("if (!pinned) focus(", svg)
+        self.assertIn("on click: direct link", svg)
+        self.assertNotIn("on hover", svg)
+
     def test_facets_follow_project_order_and_count(self):
         f = ls.facets(labelled())
         self.assertEqual([m["name"] for m in f["milestones"]][:2], ["Staging", "Production"])
@@ -212,6 +262,19 @@ class ServerTest(unittest.TestCase):
         urgent = {i["identifier"] for i in labelled()["issues"] if i["priority"] == 1}
         self.assertTrue(urgent)
         self.assertEqual(ids, urgent)
+
+    def test_graph_state_and_expand_params(self):
+        _, _, base = self.get("/graph.svg?project=p&state=Done")
+        self.assertEqual(set(re.findall(r'data-id="([^"]+)"', base)), {"MS-1", "MS-2"})
+        _, _, more = self.get("/graph.svg?project=p&state=Done&expand=MS-2")
+        minidom.parseString(more)
+        self.assertEqual(set(re.findall(r'data-id="([^"]+)"', more)), {"MS-1", "MS-2", "MS-5"})
+
+    def test_page_has_a_status_filter_and_a_reset(self):
+        _, _, body = self.get("/")
+        self.assertIn("'Status', 'states'", body)
+        self.assertIn('id="reset"', body)
+        self.assertIn("linearExpand", body)
 
     def test_graph_requires_a_project(self):
         self.assertEqual(self.get("/graph.svg")[0], 400)
