@@ -57,6 +57,8 @@ def main() -> int:
             svg = args.pop(0)
         elif arg == "--json-out":
             out_json = args.pop(0)
+        elif arg == "--state":
+            args.pop(0)
         elif not arg.startswith("-"):
             url = arg
     if not url or not svg:

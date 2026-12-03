@@ -1301,6 +1301,12 @@ a:hover .box { stroke-width: 2.6; }
 a.hl0 .box { stroke-width: 3.2; } a.hl1 .box { stroke-width: 2.6; }
 path.hl1 { stroke: var(--fg); stroke-width: 2.8; opacity: 1; } path.hl2 { stroke-width: 2; }
 .pinned a[data-id]:not(.hl0):not(.hl1):not(.hl2) > g, .pinned path[data-to]:not(.hl1):not(.hl2) { opacity: .06; }
+a.ctx > g { opacity: .4; } path.ctx:not(.hl1):not(.hl2) { opacity: .25; }
+.ctx-lg .box { stroke: var(--muted); opacity: .4; }
+.grow { cursor: pointer; } .grow rect { fill: var(--chip); stroke: var(--muted); stroke-width: .8; }
+.grow line { stroke: var(--fg); stroke-width: 1.3; } .grow circle { fill: var(--card); stroke: var(--fg); stroke-width: 1.3; }
+.grow:hover rect { fill: var(--fg); } .grow:hover line, .grow:hover circle { stroke: var(--bg); }
+.grow:hover circle { fill: var(--fg); }
 .open { cursor: pointer; } .open rect { fill: var(--chip); stroke: var(--muted); stroke-width: .8; }
 .open path { fill: none; stroke: var(--fg); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .open:hover rect { fill: var(--fg); } .open:hover path { stroke: var(--bg); }
@@ -1420,8 +1426,10 @@ def legend_items(graph, isolated, cards):
     if any(r for _, r in cards):
         items.append(("chip", "chip", "label"))
     if graph["block"]:
-        items.append(("line", "edge hl1", "on hover: direct blocker"))
-        items.append(("line", "edge hl2", "on hover: further upstream"))
+        items.append(("line", "edge hl1", "on click: direct link"))
+        items.append(("line", "edge hl2", "on click: further along the chain"))
+    if any(n.get("context") for n in graph["nodes"].values()):
+        items.append(("ctx", None, "linked to a filtered issue (dimmed)"))
     return items
 
 
@@ -1554,6 +1562,13 @@ PEEK_JS = """(function () {
   }
   svg.addEventListener('click', function (ev) { if (pinned && !(ev.target.closest && ev.target.closest('a[data-id]'))) leave(); });
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') leave(); });
+  // The graph glyph asks the page around (the serve page's iframe) to unroll this card's neighbours.
+  Array.prototype.forEach.call(document.querySelectorAll('.grow'), function (g) {
+    g.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation();
+      if (window.parent !== window) window.parent.postMessage({linearExpand: g.getAttribute('data-expand')}, location.origin); });
+  });
+  var want = /[#&]focus=([^&]+)/.exec(location.hash), card = want && cards[decodeURIComponent(want[1])];
+  if (card) setTimeout(function () { card.scrollIntoView({block: 'center', inline: 'center'}); }, 0);
   Array.prototype.forEach.call(document.querySelectorAll('.open'), function (g) {
     g.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation();
       window.open(g.getAttribute('data-href'), '_blank', 'noopener'); });
@@ -1562,10 +1577,10 @@ PEEK_JS = """(function () {
     var d = data[a.getAttribute('data-id')]; if (!d) return;
     var t = a.querySelector('title'); if (t) t.remove();   // the panel replaces the native tooltip
     var last = null;
-    a.addEventListener('mouseenter', function (ev) { last = ev; clearTimeout(timer); if (!pinned) focus(d.id, d);
+    a.addEventListener('mouseenter', function (ev) { last = ev; clearTimeout(timer);   // hover previews, only a click lights
       timer = setTimeout(function () { show(d, last); }, %d); });
     a.addEventListener('mousemove', function (ev) { last = ev; });
-    a.addEventListener('mouseleave', function () { hide(); if (!pinned) unfocus(); });
+    a.addEventListener('mouseleave', function () { hide(); });
     a.addEventListener('click', function (ev) {
       if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return;                 // a modified click still opens the issue
       if (pinned === d.id) { ev.preventDefault(); leave(); return; }
@@ -1619,7 +1634,70 @@ def peek_script(peek):
             '<script><![CDATA[%s]]></script>' % (blob, PEEK_JS))
 
 
-def render_svg(data, graph, workspace, hide_isolated):
+def issue_state_name(issue):
+    """The status name Linear displays for a project issue ("In Review"), the value the status filter matches."""
+    return state_look(dict(issue, external=False))[2]
+
+
+def state_facets(issues):
+    """The statuses present, in Linear's workflow order (triage .. canceled), with their colour and count."""
+    seen = {}
+    for i in issues:
+        kind, color, name = state_look(dict(i, external=False))
+        e = seen.setdefault(name, {"name": name, "kind": kind, "color": color, "count": 0})
+        e["count"] += 1
+    rank = {k: n for n, k in enumerate(STATE_ORDER)}
+    return sorted(seen.values(), key=lambda e: (rank.get(e["kind"], len(STATE_ORDER)), e["name"].lower()))
+
+
+def filter_data(data, milestones, labels, neighbors=False, priorities=None, states=None, expand=()):
+    """The view = a base (the issues matching every filter) plus the issues unrolled around it.
+
+    Seeds are the issues in one of `milestones` ("" means none), carrying one of `labels`, with one of
+    `priorities` and one of the status names `states`; None means no filter on that field. With
+    `neighbors`, the issues one blocking link away from a seed are drawn too, and each id in `expand`
+    (a card unrolled by hand) adds its own neighbours. Every issue drawn that is not a seed is a copy
+    flagged `context` (drawn dimmed); the input dicts are never touched, the server caches them.
+    Links kept are those touching a seed or an expanded issue; links to issues not drawn become
+    external links, which the renderer drops or shows. `expandable` counts, for each drawn issue, its
+    blocking neighbours in the project that are not drawn yet.
+    """
+    seeds = set()
+    for i in data["issues"]:
+        if milestones is not None and (i.get("milestone") or "") not in milestones:
+            continue
+        if labels is not None and not ({l["name"] for l in i.get("labels") or []} & labels):
+            continue
+        if priorities is not None and (i.get("priority") or 0) not in priorities:
+            continue
+        if states is not None and issue_state_name(i) not in states:
+            continue
+        seeds.add(i["identifier"])
+    internal = {i["identifier"] for i in data["issues"]}
+    near = defaultdict(set)
+    for r in data["relations"]:
+        if r["type"] in ("blocks", "blocked_by") and r["from"] != r["to"]:
+            near[r["from"]].add(r["to"])
+            near[r["to"]].add(r["from"])
+    expanded = {e for e in expand if e in internal}
+    hubs = seeds | expanded
+    kept = set(hubs)
+    for h in (hubs if neighbors else expanded):
+        kept |= near[h] & internal
+    out = dict(data, issues=[i if i["identifier"] in seeds else dict(i, context=True)
+                             for i in data["issues"] if i["identifier"] in kept])
+    out["external"] = dict(data.get("external", {}))
+    out["external_labels"] = dict(data.get("external_labels", {}))
+    for i in data["issues"]:
+        if i["identifier"] not in kept:
+            out["external"][i["identifier"]] = i["title"]
+            out["external_labels"][i["identifier"]] = i.get("labels") or []
+    out["relations"] = [r for r in data["relations"] if r["from"] in hubs or r["to"] in hubs]
+    out["expandable"] = {k: len((near[k] & internal) - kept) for k in kept if (near[k] & internal) - kept}
+    return out
+
+
+def render_svg(data, graph, workspace, hide_isolated, expandable=False):
     nodes, layers = graph["nodes"], graph["order"]
     isolated_ids = [] if hide_isolated else graph["isolated"]
     internal = {i["identifier"]: i for i in data["issues"]}
@@ -1700,6 +1778,8 @@ def render_svg(data, graph, workspace, hide_isolated):
             w(state_glyph(cls[0], cls[1], x + 13, y - 4))
         elif kind == "ext":
             w('<g class="ext"><rect class="box" x="%d" y="%d" width="26" height="14" rx="4"/></g>' % (x, y - 11))
+        elif kind == "ctx":
+            w('<g class="ctx-lg"><rect class="box" x="%d" y="%d" width="26" height="14" rx="4"/></g>' % (x, y - 11))
         elif kind == "line":
             marker = ' marker-end="url(#ac)"' if cls == "cyc" else (' marker-end="url(#ar)"' if "edge" in cls else "")
             w('<path class="%s" d="M%d %d L%d %d"%s/>' % (cls, x, y - 4, x + 26, y - 4, marker))
@@ -1731,16 +1811,21 @@ def render_svg(data, graph, workspace, hide_isolated):
         sign = 1 if ex >= sx else -1
         return "M%.1f %.1f C %.1f %.1f, %.1f %.1f, %.1f %.1f" % (sx, sy, sx + sign * dx, sy, ex - sign * dx, ey, ex, ey)
 
+    dim = {k for k, n in nodes.items() if n.get("context")}
+
+    def ctx(a, b):
+        return " ctx" if a in dim or b in dim else ""
+
     for a, b in sorted(graph["related"]):
         if a in pos and b in pos:
-            w('<path class="rel" d="%s" data-from=%s data-to=%s><title>related</title></path>'
-              % (edge_path(a, b), quoteattr(a), quoteattr(b)))
+            w('<path class="rel%s" d="%s" data-from=%s data-to=%s><title>related</title></path>'
+              % (ctx(a, b), edge_path(a, b), quoteattr(a), quoteattr(b)))
     for a, b in sorted(graph["block"] - graph["back"]):
-        w('<path class="edge" d="%s" marker-end="url(#ar)" data-from=%s data-to=%s data-blocks="1">'
-          '<title>%s blocks %s</title></path>' % (edge_path(a, b), quoteattr(a), quoteattr(b), a, b))
+        w('<path class="edge%s" d="%s" marker-end="url(#ar)" data-from=%s data-to=%s data-blocks="1">'
+          '<title>%s blocks %s</title></path>' % (ctx(a, b), edge_path(a, b), quoteattr(a), quoteattr(b), a, b))
     for a, b in sorted(graph["back"]):
-        w('<path class="cyc" d="%s" marker-end="url(#ac)" data-from=%s data-to=%s data-blocks="1">'
-          '<title>cycle: %s blocks %s</title></path>' % (edge_path(a, b), quoteattr(a), quoteattr(b), a, b))
+        w('<path class="cyc%s" d="%s" marker-end="url(#ac)" data-from=%s data-to=%s data-blocks="1">'
+          '<title>cycle: %s blocks %s</title></path>' % (ctx(a, b), edge_path(a, b), quoteattr(a), quoteattr(b), a, b))
 
     peek = {}
     chains = upstream_chains(graph)
@@ -1751,8 +1836,9 @@ def render_svg(data, graph, workspace, hide_isolated):
         kind, rest = card_labels(n)
         skind, color, _ = state_look(n)
         peek[ident] = dict(peek_entry(ident, n), **chains.get(ident, NO_CHAIN))
-        w('<a href=%s xlink:href=%s target="_blank" rel="noopener" data-id=%s><g class="%s">'
-          % (quoteattr(url), quoteattr(url), quoteattr(ident), skind))
+        hidden = (data.get("expandable") or {}).get(ident, 0) if expandable else 0
+        w('<a href=%s xlink:href=%s target="_blank" rel="noopener" data-id=%s%s><g class="%s">'
+          % (quoteattr(url), quoteattr(url), quoteattr(ident), ' class="ctx"' if ident in dim else "", skind))
         w('<title>%s</title>' % escape(card_tooltip(ident, n)))
         stroke = ' style="stroke:%s"' % color if color else ""
         w('<rect class="box" x="%.1f" y="%.1f" width="%d" height="%d" rx="8"%s/>' % (x, y, BOX_W, BOX_H, stroke))
@@ -1766,7 +1852,7 @@ def render_svg(data, graph, workspace, hide_isolated):
         w('<text class="id" x="%.1f" y="%.1f">%s</text>' % (x + (30 if color else 12), y + 18, escape(ident)))
         if n.get("parent"):
             w('<text class="tag" x="%.1f" y="%.1f" text-anchor="end">↳ %s</text>'
-              % (x + BOX_W - 34, y + 18, escape(n["parent"])))
+              % (x + BOX_W - (58 if hidden else 34), y + 18, escape(n["parent"])))
         w('<text class="ttl" x="%.1f" y="%.1f">%s</text>'
           % (x + 12, y + 36, escape(clip(n["title"], TITLE_CHARS) if n["title"] else "outside this project")))
         meta = " · ".join(v for v in (n.get("state_name"), n.get("assignee"), n.get("milestone")) if v)
@@ -1787,6 +1873,14 @@ def render_svg(data, graph, workspace, hide_isolated):
           '<path d="M%.1f %.1f L%.1f %.1f M%.1f %.1f H%.1f V%.1f"/></g>'
           % (quoteattr(url), x + BOX_W - 28, y + 6, x + BOX_W - 22, y + 20, x + BOX_W - 14, y + 12,
              x + BOX_W - 20, y + 12, x + BOX_W - 14, y + 18))
+        if hidden:   # a small graph glyph: unroll the neighbours not drawn yet (the serve page redraws)
+            gx, gy = x + BOX_W - 52, y + 6
+            w('<g class="grow" data-expand=%s><title>Show %d linked issue(s) not drawn yet</title>'
+              '<rect x="%.1f" y="%.1f" width="20" height="20" rx="5"/>'
+              '<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/><line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>'
+              '<circle cx="%.1f" cy="%.1f" r="2.6"/><circle cx="%.1f" cy="%.1f" r="2.3"/><circle cx="%.1f" cy="%.1f" r="2.3"/></g>'
+              % (quoteattr(ident), hidden, gx, gy, gx + 6, gy + 10, gx + 14, gy + 5, gx + 6, gy + 10, gx + 14, gy + 15,
+                 gx + 6, gy + 10, gx + 14, gy + 5, gx + 14, gy + 15))
         w("</g></a>")
 
     for ident, (x, y) in sorted(pos.items(), key=lambda kv: sort_key(kv[0])):
@@ -1856,6 +1950,11 @@ def main(argv=None):
                     help="flat layout: do not group issues in one band per project milestone")
     ap.add_argument("--no-descriptions", action="store_true",
                     help="do not fetch or embed description excerpts (hover preview, JSON); for SVGs that get shared")
+    ap.add_argument("--state", action="append", metavar="NAME",
+                    help='draw only the issues in this status ("In Progress"; repeatable), plus their direct '
+                         "neighbours dimmed; the --json-out export stays the whole project")
+    ap.add_argument("--no-neighbors", action="store_true",
+                    help="with --state: do not draw the linked issues outside the filter")
     ap.add_argument("--api-url", default=API_URL, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
 
@@ -1864,8 +1963,9 @@ def main(argv=None):
             else fetch_live(slug, args.api_url, descriptions=not args.no_descriptions, workspace=workspace))
     if args.no_descriptions:
         drop_descriptions(data)
-    graph = build_graph(data, args.include_related, args.external, bands=not args.no_milestones)
-    svg = render_svg(data, graph, workspace, args.hide_isolated)
+    shown = filter_data(data, None, None, not args.no_neighbors, states=set(args.state)) if args.state else data
+    graph = build_graph(shown, args.include_related, args.external, bands=not args.no_milestones)
+    svg = render_svg(shown, graph, workspace, args.hide_isolated)
     with open(args.output, "w", encoding="utf-8") as fh:
         fh.write(svg)
     if args.json_out:
@@ -1874,7 +1974,7 @@ def main(argv=None):
             fh.write("\n")
 
     print("%s: %d issues, %d in chains, %d blocking links, %d without dependency, wrote %s"
-          % (data["project"]["name"], len(data["issues"]), len(graph["nodes"]), len(graph["block"]),
+          % (data["project"]["name"], len(shown["issues"]), len(graph["nodes"]), len(graph["block"]),
              len(graph["isolated"]), args.output))
     if graph["dropped"]:
         print("note: %d link(s) to issues outside the project dropped (use --external show)" % graph["dropped"])

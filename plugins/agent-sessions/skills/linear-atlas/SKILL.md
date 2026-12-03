@@ -81,6 +81,8 @@ the command line. Python standard library only; Docker is the execution rule.
 | `--no-milestones` | flat layout: no milestone bands, no dashed separators. Default: one band per project milestone |
 | `--hide-isolated` | hide issues without dependency. Default: a strip of clickable chips below the graph |
 | `--no-descriptions` | do not fetch or embed description excerpts (no text in the hover preview, `description_excerpt: null` in the JSON). Use it for an SVG that will be shared: descriptions can be sensitive |
+| `--state NAME` | draw only the issues in this status, as Linear names it (`"In Progress"`, `"In Review"`; repeatable), plus the issues one blocking link away, **dimmed**. The `--json-out` export stays the whole project |
+| `--no-neighbors` | with `--state`: do not draw the linked issues outside the filter |
 | `--from-json FILE` | no API call; read the normalized data from FILE (see below) |
 
 ### Interactive page — `linear_deps.py serve`
@@ -88,14 +90,29 @@ the command line. Python standard library only; Docker is the execution rule.
 A local daemon that draws the same SVG in a web page with live filters. It lists the
 projects the key's user belongs to (member or lead); you pick **one** project at a
 time, then filter it by milestone (tick the ones to keep) and by label (any of the
-ticked ones). Priority is a third filter (Urgent, High, Medium, Low, No priority), and each card
+ticked ones). Priority is a third filter (Urgent, High, Medium, Low, No priority), **Status** a
+fourth (the statuses Linear shows, in workflow order: Triage, Backlog, Todo, In Progress, In Review,
+Done, Canceled, whatever the team named them), and each card
 carries it as a left-to-right background tint of the priority's colour (red, orange,
 yellow, blue; none: no tint), in the CLI's SVG as well. The Milestones and Priority
-headings each have an "all / none" checkbox.
+headings each have an "all / none" checkbox, Status too.
 A filter alone would cut the context, so **keep direct neighbors** (on by default)
 also draws the issues one blocking link away from the filtered ones, with only the
-links that touch a filtered issue. Two more toggles hide issues without dependency and
-show outside links.
+links that touch a filtered issue. Those neighbours are **visible but dimmed**, and so
+are their links: they are context, not the selection. Nothing is lit until you click a
+card (see below). Two more toggles hide issues without dependency and show outside links.
+
+**The view is a base plus what you unroll.** The base is what the filters give. A card
+that has linked issues not drawn yet carries a small **graph glyph** (three linked
+nodes) next to its arrow chip; clicking it unrolls that card's neighbours, dimmed too,
+with their links, and the drawing re-centres on that card. Unroll the new cards in turn
+to walk the chain step by step, as in a graph explorer. **Reset view** (it shows how many
+cards are unrolled) folds everything back to the base; changing any filter or toggle
+builds a new base and folds back too; **Refresh** rereads Linear and keeps both the
+filters and the unrolled cards. Made-up example: filter on *In Progress* → TT-10 and TT-12
+drawn, TT-7 (Done, blocks TT-10) dimmed with a glyph; click the glyph → TT-3 and TT-4,
+which block TT-7, appear dimmed; Reset → back to TT-10, TT-12, TT-7. The glyph exists
+only in the served page: a standalone SVG cannot redraw itself.
 Each change re-renders the SVG server side with the CLI's own renderer; the page
 shows it in an iframe so the hover preview keeps working. The project is fetched
 once and reused for 60 s; **Refresh** refetches it from Linear.
@@ -179,13 +196,11 @@ adds "Broker PA · Run & évolutions — courant".
   lines for "related", dashed red for the link that closes a cycle, and the type and
   label chips. It is built from the same functions as the cards (`state_look`,
   `state_glyph`), so nothing is drawn without being explained.
-- **Point at a card** and what leads to it stands out at once: its direct blockers
-  and the links into it in full strength, the rest of the chain upstream (blockers
-  of blockers, outside issues included when drawn) a little lighter, everything else
-  faded. Downstream issues are not lit: the question is what stands in the way of
-  this one. The chains are computed when the SVG is generated (a cycle ends, an issue
-  is never its own blocker); the legend's last two lines show the two strengths.
-- **Click a card that has links** to pin its connections: what blocks it and what it
+- **Pointing at a card lights nothing**: it only previews it (below). Only a click lights
+  a chain, so a filtered view stays readable while the mouse moves over it.
+- **Click a card that has links** to light and pin its connections: its direct links
+  in full strength, the rest of the chain a little lighter (the legend's two "on click"
+  lines), dimmed context cards included. What blocks it and what it
   blocks, along the whole chain, stay lit, everything else fades, and the view moves
   and zooms out in one smooth camera move so all of them sit centred in the window
   (never magnified past 1:1, so a long chain shows small). Click it again, click the
@@ -499,6 +514,10 @@ change in a watched project, the daemon (each cycle) and the own-writes hook
 rewrite `~/linear-graphs/<slug>.svg` and `.json`: one file per project,
 overwritten in place, never a copy or a second file for the same project.
 `lw graph --project <slug|URL>` or `--issue TT-123` rebuilds it by hand.
+`lw graph ... --state "In Progress"` (repeatable; MCP: `lw_graph` with `state: [...]`)
+draws one filtered picture, the status plus its linked issues dimmed, into
+`<slug>.<status>.svg` beside it (`broker-pa.in-progress.svg`). SVG only, never rebuilt on a
+state move, and the project's own `<slug>.svg` is left alone.
 **Whenever a session talks about the project, it cites the graph's local path**
 as `[Graph: <project>](file:///Users/<user>/linear-graphs/<slug>.svg)`.
 
@@ -558,7 +577,9 @@ against a live project** (2026-11-09; JSON export, `check`, legend and richer ca
   `--no-descriptions`. The excerpt strips markdown noise and cuts on a word; every
   linked box has preview data; a description containing `]]>` or `</script>` cannot
   break out of the embedded data; `--no-descriptions` removes the text from the SVG
-  and the JSON. The hover itself (highlight, preview delay, placement, reset on leave, dark
+  and the JSON. The status filter, the dimmed context, the unrolling (`expand`), the graph glyph
+present only in the served view, click-only lighting and `lw graph --state` writing beside the
+project pair are covered by tests. The hover itself (preview delay, placement, reset on leave, dark
   and light) was checked by hand in a browser, not by a test. The legend names every state drawn and only those; the colour
   comes from Linear, then from the type, and a malformed colour is refused; outline
   and icon follow the state type; outside issues are hatched, not dashed; a card
