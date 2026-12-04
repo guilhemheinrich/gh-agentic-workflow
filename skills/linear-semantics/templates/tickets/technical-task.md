@@ -29,7 +29,11 @@ Link and version of the spec of DD/MM.
 
 * …
 
+## Target branch
+
+Leaf of an integration task: the branch of its parent (`feature/<id>-<slug>`). Integration task: it owns that branch and merges it once into `staging`. Simple feature, no parent: `staging`.
+
 ## Done when
 
-Merged into staging, merge pipeline green. The ticket stops there: showing it running is a Proof's job.
+Accepted by its target branch, pipeline of that merge green (a leaf: merged into the feature branch; an integration task: its branch merged into `staging`, all its sub-issues Done). The ticket stops there: showing it running is a Proof's job.
 ```

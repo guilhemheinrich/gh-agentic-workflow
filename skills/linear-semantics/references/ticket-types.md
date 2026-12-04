@@ -157,8 +157,9 @@ signal that a cut is wrong. The 8 is the `max` of that rule.
 
 ## Proof and delivery as a feature
 
-- A dev ticket is **Done once merged into staging** with the merge pipeline
-  green. What happens after the merge is the Proofs' job.
+- A dev ticket is **Done once accepted by the branch that must receive it**, with
+  the pipeline of that merge green (see [Delivery](#delivery-branches-and-when-a-dev-ticket-is-done)).
+  What happens after the feature reaches staging is the Proofs' job.
 - A **feature is a project milestone**. Its description says what it delivers
   and holds the acceptance criteria. It holds the dev tickets, the Technical
   tasks for infrastructure prerequisites (Helm values, secrets, migrations,
@@ -208,6 +209,50 @@ signal that a cut is wrong. The 8 is the `max` of that rule.
 
 If proving something needs code first (an e2e test, a script), that code is a
 Technical task, and the sub-issue Proof is blocked by it.
+
+## Delivery: branches and when a dev ticket is Done
+
+Status: written as data in `semantics.json` (`generic.delivery`) but **not
+checked by `verify`**: the tracker holds no branch and no pipeline. The reader is
+an agent (the pilot session, its children); the mechanics that enforce it belong
+to the Git host and to the Factory project. Nothing here is a lint.
+
+Vocabulary. The **integration branch** is where finished features land and are
+proved: `staging` here (`binding.delivery.integration_branch`). A Technical task
+that has Technical-task sub-issues is an **integration task**: it is the ticket
+of the feature. A Technical task with none is a **leaf**.
+
+```
+staging  ◀── ONE merge ──  feature/tt-210-deposit-files        branch of the integration task
+                              ▲   ▲   ▲
+                              │   │   └─ leaf « Add the S3 bucket values »
+                              │   └───── leaf « Refuse PDFs over 10 MB »
+                              └───────── leaf « Accept PDFs under 10 MB »
+```
+
+(made-up tickets). The rules:
+
+1. A **leaf targets the branch of its parent integration task**, never `staging`
+   directly. A leaf with no parent targets `staging`.
+2. An **integration task owns one branch**, created when its first sub-issue
+   starts, named after the ticket (`feature/<lowercase id>-<slug>`). Only its
+   sub-issues merge into it.
+3. A feature reaches `staging` by **one merge**, from that branch. The reason is
+   cost: merges of sub-issues run a light CI on the feature branch; the heavy CI
+   and the queue of `staging` are used once per feature instead of once per task.
+4. **Done means accepted by the receiving branch with the pipeline of that merge
+   green.** A leaf is Done when merged into the feature branch; the integration
+   task is Done when the feature branch is merged into `staging`. An opened or
+   approved PR is not Done, nor is a red or still-running post-merge pipeline.
+5. The integration task is not merged before **all its sub-issues are Done**; its
+   PR opens when the last one lands in the feature branch.
+6. A **simple feature** is one leaf and has no feature branch: it merges into
+   `staging` and is Done when that merge is green.
+7. The Staging Proof starts when the integration task is Done (it is already
+   blocked by it through `proof-blocked-by-whole-feature`).
+
+The same shape applies to a Technical task split because it is above complexity 3:
+its sub-issues are leaves, it is the integration task, its branch merges once.
 
 ## Every ticket opens with an example in plain words
 

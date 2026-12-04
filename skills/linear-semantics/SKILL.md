@@ -82,6 +82,19 @@ features. Count per milestone before commenting on a plan.
   10 MB is refused with the size message » are two sub-issues, never « the deposit accepts and
   refuses correctly ».
 
+## Delivery: feature branch, one merge, Done = accepted by the receiving branch
+
+A Technical task with Technical-task sub-issues is the feature's **integration
+task**: it owns a branch, its leaves merge into that branch (light CI), and the
+branch merges **once** into the integration branch (`staging`). A dev ticket is
+**Done when accepted by the branch that must receive it, pipeline of that merge
+green**: a leaf into the feature branch, the integration task into `staging`. A
+simple feature is one leaf straight into `staging`. This is agent guidance,
+`generic.delivery` in `semantics.json`, **not checked by `verify`** (no branch or
+pipeline in the tracker); detail in
+[`references/ticket-types.md`](references/ticket-types.md#delivery-branches-and-when-a-dev-ticket-is-done).
+The pilot session applies it ([`pilot-session`](../pilot-session/SKILL.md)).
+
 ## Changing the vocabulary
 
 Edit `references/semantics.json` (or write a rules overlay with `linear_deps.py verify --init-rules`):

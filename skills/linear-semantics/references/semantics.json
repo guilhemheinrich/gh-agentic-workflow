@@ -346,7 +346,53 @@
         "source": "ticket-types.md#every-ticket-opens-with-an-example-in-plain-words",
         "text": "A ticket body has the sections its type requires, « In plain words » first."
       }
-    ]
+    ],
+    "delivery": {
+      "_comment": "How work reaches the integration branch. Prose for agents (the pilot session, the child sessions), NOT checked by `linear_deps.py verify`: the tracker holds no branch or pipeline fact, so no rule kind can see it. The enforcing mechanics live elsewhere (the Factory project, the Git host, the pr-watch watcher). Every item has `enforced_by: agent` until a mechanic exists; the pilot-session skill reads this block.",
+      "terms": {
+        "integration branch": "The long-lived branch where finished features land and are proved: `staging` in this workspace. Named in the binding (`binding.delivery.integration_branch`), never in the rules.",
+        "integration task": "A Technical task that has Technical-task sub-issues. It is the ticket of the feature (or of any large slice): it owns a branch, its sub-issues merge into that branch, and the branch merges once into its own target. A Technical task with no sub-issue is a leaf and is the whole feature when the feature is simple.",
+        "leaf task": "A Technical task with no Technical-task sub-issue. It merges straight into its target branch."
+      },
+      "rules": [
+        {
+          "id": "leaf-targets-parent-branch",
+          "enforced_by": "agent",
+          "text": "A leaf task branches from and merges into the branch of its parent integration task, never into the integration branch directly. A leaf with no parent targets the integration branch."
+        },
+        {
+          "id": "integration-task-owns-a-branch",
+          "enforced_by": "agent",
+          "text": "An integration task owns one branch, created when its first sub-issue is started and named after the ticket (binding.delivery.branch_pattern). All its sub-issues merge into it; nothing else does."
+        },
+        {
+          "id": "one-merge-into-integration-branch",
+          "enforced_by": "agent",
+          "text": "A feature reaches the integration branch by ONE merge, from its integration task's branch. Why: the CI of a sub-issue merge is light (it runs on the feature branch), and the heavy CI and the merge queue of the integration branch are used once per feature, not once per task."
+        },
+        {
+          "id": "done-means-accepted-by-target",
+          "enforced_by": "agent",
+          "text": "A dev ticket is Done when its change is accepted by the branch that must receive it, with the pipeline of that merge green: a leaf is Done when merged into its parent's branch, an integration task is Done when its branch is merged into the integration branch. Opening or approving the PR is not Done; a red or still-running post-merge pipeline is not Done."
+        },
+        {
+          "id": "integration-task-after-sub-issues",
+          "enforced_by": "agent",
+          "text": "An integration task is not merged, and not Done, before all its sub-issues are Done. Its PR is opened when the last one is merged into the feature branch."
+        },
+        {
+          "id": "proofs-wait-for-integration",
+          "enforced_by": "agent",
+          "text": "The Staging Proof of a feature starts once its integration task is Done, i.e. once the feature is on the integration branch and its deploy is up. The existing rule proof-blocked-by-whole-feature already makes the Proof wait for every dev ticket, the integration task included."
+        },
+        {
+          "id": "simple-feature-no-feature-branch",
+          "enforced_by": "agent",
+          "text": "A feature small enough to be one leaf task has no feature branch: that task merges into the integration branch and is Done when that merge is green."
+        }
+      ],
+      "example": "Made-up: feature « Deposit files » = integration task « Deposit files » (branch `feature/tt-210-deposit-files`) with leaf tasks « Accept PDFs under 10 MB » (merges into the feature branch), « Refuse PDFs over 10 MB » (same), « Add the S3 bucket values » (same). When the three are Done, one PR `feature/tt-210-deposit-files` → `staging`; when its pipeline is green, « Deposit files » is Done and the Staging Proof can start."
+    }
   },
   "binding": {
     "_comment": "Linear specifics: label groups, template names, state names. Replace this block to bind the generic model to another tracker.",
@@ -462,6 +508,15 @@
       ],
       "done_name": "Done",
       "_comment": "Kinds are Linear's state types, as exported in node.state."
+    },
+    "delivery": {
+      "_comment": "Git specifics of the delivery rules. Override in a rules overlay under `binding` for a repository with another integration branch.",
+      "integration_branch": "staging",
+      "branch_pattern": "feature/<lowercase ticket id>-<slug>",
+      "done_when_merged_into": {
+        "leaf": "parent integration task's branch (or the integration branch when it has no parent)",
+        "integration_task": "integration_branch"
+      }
     }
   }
 }
