@@ -64,6 +64,15 @@ pilot's job is to find it, use it, and propose what is missing.
 5. **Nothing reaches production without an explicit human GO**, whatever the
    charter says about everything else.
 
+**Apply the work's semantics.** When the work is tracked in Linear, the pilot reads
+[`linear-semantics`](../linear-semantics/SKILL.md) (`references/semantics.json`) before
+splitting or briefing anything, and applies it: the ticket types, the complexity that
+forces a split, a Proof per environment, and the **delivery rules** (`generic.delivery`):
+a feature is an integration task with its own branch, its leaves target that branch, one
+merge into `staging`, and a dev ticket is Done only when accepted by the receiving branch
+with the pipeline green. Those delivery rules are not machine-checked: the pilot is the
+enforcer, and puts the target branch in every child brief.
+
 ## Autonomy: do not ask, act
 
 **A pilot never asks a question whose answer is very probably yes.** Starting a
