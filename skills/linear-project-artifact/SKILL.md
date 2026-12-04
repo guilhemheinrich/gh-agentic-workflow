@@ -132,6 +132,16 @@ when the viewer's own Linear connector is usable. No token is ever in the page.
   "Instantané". Otherwise `callTool("Linear", "list_issues", {project, limit: 250, fields, cursor})`
   loops on `hasNextPage` / `cursor`, then the tabs, filters, counts and table are re-rendered
   from the live tickets (badge "Live · hh:mm", button "Rafraîchir").
+- **Auto refresh**: a header selector "Auto" (Off / 30 s / 60 s / 5 min, default 60 s) re-runs
+  the same paged fetch on a plain `setInterval`, chosen over `claude.use('mcp').watchTool(...,
+  {refetchInterval})` because the fetch is a cursor loop (250/page) that a single-call watcher
+  does not express, and the timer is simpler to pause and test. The choice is stored per project
+  with the filters and favourites (`interval`). The timer only runs while the tab is visible
+  (paused on `visibilitychange`; on return one refresh if the data is older than the interval),
+  skips a tick while a refresh runs (`busy`, so no overlap with a manual click), is rearmed after
+  each successful refresh, and stops after a failure that drops to the snapshot (the "Rafraîchir"
+  button restarts it). The badge reads "Live · hh:mm · auto 60 s". Tab, filters and favourites
+  are untouched by a tick. There is no webhook or receiver: the page can only poll.
 - Any failure (`needs_reauth`, `server_not_connected`, `approval_required`, `not_in_manifest`,
   `blocked_by_policy`, bad shape) drops back to the snapshot with the reason in the badge;
   `server_unavailable` is retried once. Reads only.
