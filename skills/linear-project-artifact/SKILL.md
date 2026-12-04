@@ -102,6 +102,30 @@ Rules that keep it trustworthy:
    where they help to find the ticket. No secret, no description text, no personal detail
    beyond the assignee Linear shows.
 
+## Live layer and static fallback
+
+The page embeds a **snapshot** (facts at build time) and upgrades itself to **live** data
+when the viewer's own Linear connector is usable. No token is ever in the page.
+
+- On load: `await claude.use("mcp")`. `null` (no connector API) leaves the snapshot, badge
+  "Instantané". Otherwise `callTool("Linear", "list_issues", {project, limit: 250, fields, cursor})`
+  loops on `hasNextPage` / `cursor`, then the tabs, filters, counts and table are re-rendered
+  from the live tickets (badge "Live · hh:mm", button "Rafraîchir").
+- Any failure (`needs_reauth`, `server_not_connected`, `approval_required`, `not_in_manifest`,
+  `blocked_by_policy`, bad shape) drops back to the snapshot with the reason in the badge;
+  `server_unavailable` is retried once. Reads only.
+- **Static by design**: the compte-rendu and the per-milestone sentences (they need judgment);
+  the page says "analyse rédigée le <date>". Live `list_issues` returns labels as plain
+  strings, so the Type/label split reuses the names seen in the snapshot; a brand-new label
+  shows without its group.
+- **Declare before publishing** (a first publish of the code is refused without it): after
+  `read_declaration`, `declare_capabilities` with
+  `{"mcp": {"servers": [{"server": "Linear", "tools": ["list_issues"]}]}}`, then publish.
+  `build --linear-server NAME` sets the connector display name the page calls (default
+  `Linear`, as `list_connectors` shows it).
+- Each viewer needs the Linear connector connected in their claude.ai and the access approval
+  prompt accepted; otherwise they see the snapshot. Run offline with a mock `claude.use` to test.
+
 ## Publish and refresh
 
 Publish `report.html` with the artifact tools of the session (`publish_files` from the file
@@ -115,8 +139,9 @@ page is one complete document with no side file.
    `~/linear-graphs/<slug>.svg` and `.json` with the `linear-atlas` command (descriptions
    on, that file stays on the user's disk) and hand it over with its `open` command. The
    artifact is the complement meant for sharing, never a replacement.
-3. The page is a **snapshot** dated in its header. A refresh is a rerun of the three steps
-   and a republish to the same URL.
+3. The embedded snapshot is dated in the header. Rerun the three steps and republish to the
+   same URL whenever the analysis must change; ticket states stay current on their own for
+   viewers with the connector.
 
 ## Why a plain page and not the Data artifact type
 
@@ -128,7 +153,9 @@ only when a live, per-reader view is wanted.
 
 ## Known limits
 
-- No live refresh and no ask-Claude control on the page.
+- Live data needs the viewer's Linear connector; the analysis never refreshes by itself.
+- Live new milestones are appended after the snapshot's order; milestone sentences exist only
+  for those present at build time.
 - Many long milestone names make the tab strip scroll sideways.
 - The status `duplicate` counts as closed here; `linear_deps.py check` still treats only
   `completed` and `canceled` as closed.

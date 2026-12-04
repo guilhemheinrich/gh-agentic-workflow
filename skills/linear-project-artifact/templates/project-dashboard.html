@@ -48,6 +48,8 @@ a { color: var(--accent); }
 header.top { padding: 16px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
 .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
 .s-on_track { color: var(--ok); } .s-at_risk { color: var(--warn); } .s-blocked { color: var(--bad); }
+.live-off { color: var(--muted); } .live-on { color: var(--ok); } .live-warn { color: var(--warn); }
+#refresh { font: inherit; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; background: var(--surface); color: var(--fg); }
 .grid2 { display: grid; gap: 16px; grid-template-columns: 1fr; min-width: 0; }
 @media (min-width: 760px) { .grid2 { grid-template-columns: 1fr 1fr; } }
 ul { margin: 0; padding-left: 18px; }
@@ -114,7 +116,11 @@ td.id { white-space: nowrap; }
       <h1 id="pname">Projet</h1>
       <div class="muted" id="pmeta"></div>
     </div>
-    <a id="plink" href="#" target="_blank" rel="noopener">Ouvrir le projet dans Linear</a>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="pill live-off" id="live" role="status">Instantané</span>
+      <button type="button" id="refresh" hidden>Rafraîchir</button>
+      <a id="plink" href="#" target="_blank" rel="noopener">Ouvrir le projet dans Linear</a>
+    </div>
   </header>
 
   <section class="card" id="compte-rendu" aria-labelledby="h-cr">
@@ -153,7 +159,7 @@ td.id { white-space: nowrap; }
 <script>
 (function () {
   var P = JSON.parse(document.getElementById('payload').textContent);
-  var R = P.report, N = P.narrative, NODES = P.nodes;
+  var R = P.report, N = P.narrative, NODES = P.nodes, MS = R.milestones.slice();
   var NO_MS = 'Sans jalon', ALL = '__all';
   var CLOSED = ['completed', 'canceled', 'duplicate'];
   var ORDER = { started: 0, unstarted: 1, backlog: 1, triage: 1, completed: 2, canceled: 3, duplicate: 3 };
@@ -165,8 +171,13 @@ td.id { white-space: nowrap; }
     { key: 'type', title: 'Type', host: 'dd-type', of: function (n) { return [n.type || 'Sans type']; } },
     { key: 'label', title: 'Label', host: 'dd-label', of: function (n) { return n.labels.length ? n.labels : ['Sans label']; } }
   ];
-  var IDS = Object.keys(NODES).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
-  var rows = IDS.map(function (id) { return Object.assign({ id: id }, NODES[id]); });
+  var rows = [];
+  function setNodes(nodes) {
+    NODES = nodes;
+    rows = Object.keys(NODES).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); })
+      .map(function (id) { return Object.assign({ id: id }, NODES[id]); });
+  }
+  setNodes(NODES);
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -181,18 +192,20 @@ td.id { white-space: nowrap; }
     try {
       var s = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (s && s.off) { state.off = Object.assign(state.off, s.off); }
-      if (s && (s.tab === ALL || R.milestones.indexOf(s.tab) >= 0)) state.tab = s.tab;
+      if (s && (s.tab === ALL || MS.indexOf(s.tab) >= 0)) state.tab = s.tab;
     } catch (e) {}
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
   document.getElementById('pname').textContent = R.project;
-  document.getElementById('pmeta').textContent = 'Instantané du ' + R.generated + ' · ' + R.totals.total + ' tickets';
+  function setMeta(txt) { document.getElementById('pmeta').textContent = txt; }
+  setMeta('Instantané du ' + R.generated + ' · ' + R.totals.total + ' tickets');
   var plink = document.getElementById('plink');
   if (P.url) plink.href = P.url; else plink.hidden = true;
 
   function renderCompteRendu() {
     var h = [];
+    h.push('<p class="muted" style="font-size:12px">Analyse rédigée le ' + esc(R.generated) + ' ; les tickets et chiffres des jalons ci-dessous peuvent être plus récents (live).</p>');
     h.push('<p><span class="pill s-' + esc(N.status) + '">' + esc(STATUS_LABEL[N.status] || N.status) + '</span></p>');
     h.push('<p style="font-size:16px;font-weight:600;margin:8px 0">' + esc(N.headline) + '</p>');
     (N.summary || []).forEach(function (p) { h.push('<p>' + esc(p) + '</p>'); });
@@ -219,7 +232,7 @@ td.id { white-space: nowrap; }
   }
 
   function renderTabs() {
-    var tabs = [ALL].concat(R.milestones);
+    var tabs = [ALL].concat(MS);
     document.getElementById('tabs').innerHTML = tabs.map(function (t) {
       var n = rows.filter(function (r) { return inTab(r, t); }).length;
       return '<button role="tab" aria-selected="' + (state.tab === t) + '" data-tab="' + esc(t) + '">'
@@ -305,9 +318,77 @@ td.id { white-space: nowrap; }
     if (e.key === 'Escape') document.querySelectorAll('details.dd[open]').forEach(function (d) { d.open = false; });
   });
 
+  // ---- Live layer: the viewer's own Linear connector, else the embedded snapshot stays. ----
+  var SERVER = '__LINEAR_SERVER__', SNAP = { nodes: NODES, ms: MS.slice() };
+  var TYPES = {}, LABELS = {};
+  Object.keys(NODES).forEach(function (id) {
+    var n = NODES[id]; if (n.type) TYPES[n.type] = 1;
+    n.labels.forEach(function (l) { LABELS[l.split('/').pop()] = l; });
+  });
+  var mcp = null, busy = false;
+  function badge(cls, txt) { var b = document.getElementById('live'); b.className = 'pill ' + cls; b.textContent = txt; }
+  function hhmm(d) { return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
+  function payloadOf(res) {
+    var p = res && res.payload;
+    if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { return null; } }
+    if (p && p.structuredContent) p = p.structuredContent;
+    if (p && Array.isArray(p.content) && p.content[0] && typeof p.content[0].text === 'string') { try { p = JSON.parse(p.content[0].text); } catch (e) { return null; } }
+    return p && Array.isArray(p.issues) ? p : null;
+  }
+  function fromLive(i) {
+    var type = null, labels = [];
+    (i.labels || []).forEach(function (l) { if (TYPES[l] && !type) type = l; else if (!TYPES[l]) labels.push(LABELS[l] || l); });
+    return { title: i.title, url: i.url, state_name: i.status, state: i.statusType, type: type,
+      milestone: i.projectMilestone ? i.projectMilestone.name : null, assignee: i.assignee || null, labels: labels };
+  }
+  async function fetchAll() {
+    var out = {}, cursor = null, pages = 0;
+    do {
+      var input = { project: R.project, limit: 250, fields: ['title', 'url', 'status', 'statusType', 'labels', 'assignee', 'projectMilestone'] };
+      if (cursor) input.cursor = cursor;
+      var res = await mcp.callTool(SERVER, 'list_issues', input), p = payloadOf(res);
+      if (!p) throw { code: 'bad_shape' };
+      p.issues.forEach(function (i) { out[i.id] = fromLive(i); });
+      cursor = p.hasNextPage ? p.cursor : null;
+    } while (cursor && ++pages < 20);
+    return out;
+  }
+  var WHY = { needs_reauth: 'reconnecter Linear', server_not_connected: 'connecteur Linear absent', approval_required: 'accès à approuver',
+    not_in_manifest: 'accès non déclaré', blocked_by_policy: 'bloqué par la politique', selection_required: 'choisir un compte Linear' };
+  function snapshot(why) {
+    setNodes(SNAP.nodes); MS = SNAP.ms.slice();
+    badge('live-warn', 'Instantané · live indisponible' + (why ? ' (' + why + ')' : ''));
+    setMeta('Instantané du ' + R.generated + ' · ' + R.totals.total + ' tickets');
+    renderAll();
+  }
+  async function refresh() {
+    if (!mcp || busy) return;
+    busy = true; badge('live-off', 'Mise à jour…');
+    try {
+      var nodes;
+      try { nodes = await fetchAll(); }
+      catch (e) { if (e && e.code === 'server_unavailable') nodes = await fetchAll(); else throw e; }  // one retry, reads only
+      var ms = SNAP.ms.slice();
+      Object.keys(nodes).forEach(function (id) { var m = nodes[id].milestone || NO_MS; if (ms.indexOf(m) < 0) ms.push(m); });
+      setNodes(nodes); MS = ms;
+      if (state.tab !== ALL && MS.indexOf(state.tab) < 0) state.tab = ALL;
+      badge('live-on', 'Live · ' + hhmm(new Date()));
+      setMeta('Données live · ' + rows.length + ' tickets');
+      renderAll();
+    } catch (e) { snapshot(WHY[e && e.code] || ''); }
+    busy = false;
+  }
+  async function goLive() {
+    try { mcp = (window.claude && claude.use) ? await claude.use('mcp') : null; } catch (e) { mcp = null; }
+    if (!mcp) return;                      // no connector API here: the snapshot is all there is
+    var b = document.getElementById('refresh'); b.hidden = false; b.addEventListener('click', refresh);
+    refresh();
+  }
+
   load();
   renderCompteRendu();
   renderAll();
+  goLive();
 })();
 </script>
 </body>

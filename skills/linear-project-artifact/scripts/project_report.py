@@ -183,10 +183,11 @@ def build(args):
     payload = {"report": report, "narrative": narrative, "nodes": nodes, "url": export["project"].get("url") or None}
     blob = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     html = TEMPLATE.read_text(encoding="utf-8")
-    if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__TITLE__")):
+    if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__TITLE__", "__LINEAR_SERVER__")):
         raise SystemExit("error: template placeholders missing")
     title = report["project"].replace("&", "&amp;").replace("<", "&lt;")
     html = html.replace("__TITLE__", title).replace("__PAYLOAD__", blob)
+    html = html.replace("__LINEAR_SERVER__", json.dumps(args.linear_server)[1:-1])
     write(out / "report.html", html)
     print("wrote " + str(out / "report.html"))
     return 0
@@ -203,6 +204,7 @@ def main(argv=None):
     c.set_defaults(fn=collect)
     b = sub.add_parser("build")
     b.add_argument("--out", default="linear-report")
+    b.add_argument("--linear-server", default="Linear", help="display name of the viewer's Linear connector (live layer)")
     b.add_argument("--narrative", metavar="FILE", help="default: OUT/narrative.json")
     b.set_defaults(fn=build)
     args = ap.parse_args(argv)

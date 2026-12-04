@@ -55,6 +55,8 @@ class ProjectReportTest(unittest.TestCase):
         self.assertIn("<title>Staging then production (made up)</title>", html)
         self.assertNotIn("__PAYLOAD__", html)
         self.assertNotIn("<svg", html)  # the dependency graph is not part of the page
+        self.assertNotIn("__LINEAR_SERVER__", html)
+        self.assertIn("SERVER = 'Linear'", html)  # live layer targets the connector by name
 
     def test_labels_skip_the_type_group(self):
         labels = [{"name": "Proof", "group": "Type"}, {"name": "modelo-hub", "group": "repo"}, {"name": "urgent"}]
