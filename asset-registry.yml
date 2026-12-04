@@ -1283,6 +1283,24 @@ assets:
       belong to", "follow a spec in Linear", "spec-kit lifecycle".
     category: workflows-and-processes
     plugin: agent-sessions
+  - path: skills/linear-project-artifact/
+    type: skill
+    tags:
+      - linear
+      - process
+      - workflow
+    description: >-
+      Build the same shareable project-tracking page, from one project to the next, as a Claude Artifact for a Linear
+      project: a compte-rendu chapter first (status, verdict, blocking points, risks, next steps, written by the agent from
+      measured facts), then one tab per milestone, filters on status, ticket type and label, the issue table and the
+      dependency graph. The facts come from the `linear-atlas` CLI (`linear_deps.py`, keys read from `~/.config/linear`),
+      the page comes from a fixed template, and the judgment sits in a small `narrative.json` that the build step validates
+      against the graph. Use when asked to build, refresh or share a Linear project's progress page, "suivi de projet",
+      "où en est le projet", "artefact Linear", "compte-rendu du projet", or to republish an existing project artifact.
+      Triggers on "Linear project artifact", "project status artifact", "suivi de projet Linear", "artefact de suivi",
+      "tableau de bord Linear", "partager l'avancement du projet", "linear-project-artifact".
+    category: workflows-and-processes
+    plugin: agent-sessions
   - path: skills/lit-web-components/
     type: skill
     tags:

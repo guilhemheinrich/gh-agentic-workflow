@@ -1,0 +1,265 @@
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<style>
+/* Layout: one column of report, a tab bar per milestone, filters, the issue table, then the graph.
+   Tokens are defined once on :root; dark values repeat under the two dark guards. */
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --fg: #1c1d21; --muted: #62656e; --line: #dcdde2;
+  --accent: #3b5bdb; --ok: #2f9e44; --warn: #e8590c; --bad: #c92a2a; --done: #2f9e44;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15161a; --surface: #1e2026; --fg: #eceef2; --muted: #9aa0ad; --line: #2e3139;
+    --accent: #8ea6ff; --ok: #69db7c; --warn: #ffa94d; --bad: #ff8787; --done: #69db7c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15161a; --surface: #1e2026; --fg: #eceef2; --muted: #9aa0ad; --line: #2e3139;
+  --accent: #8ea6ff; --ok: #69db7c; --warn: #ffa94d; --bad: #ff8787; --done: #69db7c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 14px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 48px;
+}
+main { max-width: 1100px; margin: 0 auto; display: grid; gap: 20px; min-width: 0; }
+h1 { font-size: 22px; margin: 0; text-wrap: balance; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+section, header.top { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+header.top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
+.s-on_track { color: var(--ok); } .s-at_risk { color: var(--warn); } .s-blocked { color: var(--bad); }
+.grid2 { display: grid; gap: 16px; grid-template-columns: 1fr; min-width: 0; }
+@media (min-width: 760px) { .grid2 { grid-template-columns: 1fr 1fr; } }
+ul { margin: 0; padding-left: 18px; }
+li { margin: 4px 0; }
+.bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--done); }
+.prog { display: grid; gap: 10px; }
+.prog > div { display: grid; gap: 4px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button, .chip { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.filters { display: grid; gap: 8px; }
+.filters .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.filters .lbl { color: var(--muted); font-size: 12px; min-width: 64px; }
+.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.kpis { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 760px) { .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.kpi b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+td.num { font-variant-numeric: tabular-nums; }
+.graph { overflow-x: auto; }
+.graph svg { max-width: 100%; height: auto; }
+.note { font-size: 12px; color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<meta name="claude:viewport-fit-sides" content="cover">
+<main>
+  <header class="top">
+    <div>
+      <h1 id="pname">Projet</h1>
+      <div class="muted" id="pmeta"></div>
+    </div>
+    <a id="plink" href="#" target="_blank" rel="noopener">Ouvrir le projet dans Linear</a>
+  </header>
+
+  <section id="compte-rendu" aria-labelledby="h-cr">
+    <h2 id="h-cr">Compte-rendu</h2>
+    <div id="cr-body"></div>
+  </section>
+
+  <section aria-labelledby="h-tabs">
+    <h2 id="h-tabs">Jalons</h2>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div class="prog" id="prog" style="margin-top:14px"></div>
+  </section>
+
+  <section aria-labelledby="h-filters">
+    <h2 id="h-filters">Filtres</h2>
+    <div class="filters">
+      <div class="row" id="f-status"><span class="lbl">Statut</span></div>
+      <div class="row" id="f-type"><span class="lbl">Type</span></div>
+      <div class="row" id="f-label"><span class="lbl">Labels</span></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-issues">
+    <h2 id="h-issues">Tickets</h2>
+    <div class="kpis" id="kpis" style="margin-bottom:14px"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Ticket</th><th>Titre</th><th>Statut</th><th>Type</th><th>Assigné</th><th>Bloqué par</th><th>Bloque</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="note" id="count"></p>
+  </section>
+
+  <section aria-labelledby="h-graph">
+    <h2 id="h-graph">Graphe des dépendances</h2>
+    <p class="note">Une case est un ticket, une flèche va du bloquant vers le bloqué. Chaque case est un lien. <a href="project.svg" target="_blank" rel="noopener">Ouvrir la version interactive</a> (aperçu au survol, chaîne de blocage au clic).</p>
+    <div class="graph">__GRAPH_SVG__</div>
+  </section>
+</main>
+
+<script type="application/json" id="payload">__PAYLOAD__</script>
+<script>
+(function () {
+  var P = JSON.parse(document.getElementById('payload').textContent);
+  var R = P.report, N = P.narrative, NODES = P.nodes;
+  var NO_MS = 'Sans jalon';
+  var CLOSED = ['completed', 'canceled', 'duplicate'];
+  function isOpen(n) { return CLOSED.indexOf(n.state) < 0; }
+  var STATUS_LABEL = { on_track: 'Dans les temps', at_risk: 'À risque', blocked: 'Bloqué' };
+  var KEY = 'linear-report:' + R.project;
+  var state = { tab: '__all', status: [], type: [], label: [] };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function link(id) {
+    var n = NODES[id];
+    return n && n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(id) + '</a>' : esc(id);
+  }
+  function load() {
+    try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) Object.assign(state, s); } catch (e) {}
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  // Header and compte-rendu: the judgment written by the agent, the facts beside it.
+  document.getElementById('pname').textContent = R.project;
+  document.getElementById('pmeta').textContent = 'Instantané du ' + R.generated + ' · ' + R.totals.total + ' tickets';
+  var plink = document.getElementById('plink');
+  if (P.url) plink.href = P.url; else plink.hidden = true;
+
+  function renderCompteRendu() {
+    var parts = [];
+    parts.push('<p><span class="pill s-' + esc(N.status) + '">' + esc(STATUS_LABEL[N.status] || N.status) + '</span></p>');
+    parts.push('<p style="font-size:16px;font-weight:600;margin:8px 0">' + esc(N.headline) + '</p>');
+    (N.summary || []).forEach(function (p) { parts.push('<p>' + esc(p) + '</p>'); });
+    parts.push('<div class="grid2" style="margin-top:14px"><div>');
+    parts.push('<h2>Points bloquants</h2>');
+    parts.push((N.blockers && N.blockers.length) ? '<ul>' + N.blockers.map(function (b) {
+      return '<li>' + link(b.id) + ' — ' + esc(b.why) + (b.next ? ' <span class="muted">Action : ' + esc(b.next) + '</span>' : '') + '</li>';
+    }).join('') + '</ul>' : '<p class="muted">Aucun point bloquant relevé.</p>');
+    parts.push('</div><div>');
+    parts.push('<h2>Risques</h2>');
+    parts.push((N.risks && N.risks.length) ? '<ul>' + N.risks.map(function (r) {
+      return '<li>' + (r.id ? link(r.id) + ' — ' : '') + esc(r.text) + '</li>';
+    }).join('') + '</ul>' : '<p class="muted">Aucun risque relevé.</p>');
+    parts.push('<h2 style="margin-top:14px">Prochaines étapes</h2>');
+    parts.push((N.next && N.next.length) ? '<ul>' + N.next.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '<p class="muted">—</p>');
+    parts.push('</div></div>');
+    document.getElementById('cr-body').innerHTML = parts.join('');
+  }
+
+  function inTab(n) {
+    if (state.tab === '__all') return true;
+    return (n.milestone || NO_MS) === state.tab;
+  }
+  function matches(n) {
+    if (!inTab(n)) return false;
+    if (state.status.length && state.status.indexOf(n.state_name) < 0) return false;
+    if (state.type.length && state.type.indexOf(n.type || 'Sans type') < 0) return false;
+    if (state.label.length && !n.labels.some(function (l) { return state.label.indexOf(l) >= 0; })) return false;
+    return true;
+  }
+
+  function renderTabs() {
+    var names = ['__all'].concat(R.milestones);
+    document.getElementById('tabs').innerHTML = names.map(function (m) {
+      var label = m === '__all' ? 'Tous' : m;
+      var sel = state.tab === m;
+      return '<button role="tab" aria-selected="' + sel + '" data-tab="' + esc(m) + '">' + esc(label) + '</button>';
+    }).join('');
+    var bars = R.milestones.map(function (m) {
+      var s = R.by_milestone[m];
+      return '<div><div><b>' + esc(m) + '</b> <span class="muted">' + s.done + '/' + (s.total - (s.by_state_type.canceled || 0) - (s.by_state_type.duplicate || 0)) + ' terminés · ' + s.progress_pct + ' %</span></div>'
+        + '<div class="bar"><i style="width:' + s.progress_pct + '%"></i></div></div>';
+    });
+    document.getElementById('prog').innerHTML = bars.join('');
+  }
+
+  function chips(containerId, key, values) {
+    var box = document.getElementById(containerId);
+    var label = box.querySelector('.lbl').outerHTML;
+    box.innerHTML = label + values.map(function (v) {
+      var on = state[key].indexOf(v) >= 0;
+      return '<button class="chip" aria-pressed="' + on + '" data-key="' + key + '" data-val="' + esc(v) + '">' + esc(v) + '</button>';
+    }).join('');
+  }
+
+  function renderIssues() {
+    var all = Object.keys(NODES).map(function (id) { return Object.assign({ id: id }, NODES[id]); });
+    var rows = all.filter(matches).sort(function (a, b) { return a.id.localeCompare(b.id, undefined, { numeric: true }); });
+    var tabRows = all.filter(inTab);
+    var done = tabRows.filter(function (n) { return n.state === 'completed'; }).length;
+    var canceled = tabRows.filter(function (n) { return n.state === 'canceled' || n.state === 'duplicate'; }).length;
+    var open = tabRows.filter(isOpen).length;
+    var blockedOpen = tabRows.filter(function (n) {
+      return isOpen(n) && n.blocked_by.some(function (b) { return NODES[b] && isOpen(NODES[b]); });
+    }).length;
+    var pct = (tabRows.length - canceled) ? Math.round(100 * done / (tabRows.length - canceled)) : 0;
+    document.getElementById('kpis').innerHTML = [
+      ['Tickets', tabRows.length], ['Terminés', done + ' (' + pct + ' %)'], ['Ouverts', open], ['En attente d\'un bloquant', blockedOpen]
+    ].map(function (k) { return '<div class="kpi"><span class="muted">' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('');
+
+    document.getElementById('rows').innerHTML = rows.map(function (n) {
+      var by = n.blocked_by.map(link).join(', ') || '—';
+      var bl = n.blocks.map(link).join(', ') || '—';
+      return '<tr><td>' + link(n.id) + '</td><td>' + esc(n.title) + '</td><td>' + esc(n.state_name || '') + '</td><td>'
+        + esc(n.type || '—') + '</td><td>' + esc(n.assignee || '—') + '</td><td class="num">' + by + '</td><td class="num">' + bl + '</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="muted">Aucun ticket pour ces filtres.</td></tr>';
+    document.getElementById('count').textContent = rows.length + ' ticket(s) affiché(s) sur ' + tabRows.length + '.';
+  }
+
+  function renderFilters() {
+    var statuses = Object.keys(R.by_status).sort();
+    var types = Object.keys(R.by_type).sort();
+    var labels = {};
+    Object.keys(NODES).forEach(function (id) { NODES[id].labels.forEach(function (l) { labels[l] = 1; }); });
+    chips('f-status', 'status', statuses);
+    chips('f-type', 'type', types);
+    chips('f-label', 'label', Object.keys(labels).sort());
+  }
+
+  function renderAll() {
+    renderTabs(); renderFilters(); renderIssues();
+  }
+
+  document.getElementById('tabs').addEventListener('click', function (e) {
+    var t = e.target.closest('button[data-tab]');
+    if (!t) return;
+    state.tab = t.getAttribute('data-tab'); save(); renderAll();
+  });
+  document.getElementById('h-filters').parentNode.addEventListener('click', function (e) {
+    var c = e.target.closest('button.chip');
+    if (!c) return;
+    var key = c.getAttribute('data-key'), val = c.getAttribute('data-val');
+    var list = state[key], i = list.indexOf(val);
+    if (i >= 0) list.splice(i, 1); else list.push(val);
+    save(); renderAll();
+  });
+
+  load();
+  renderCompteRendu();
+  renderAll();
+})();
+</script>
