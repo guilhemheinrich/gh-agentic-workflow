@@ -46,17 +46,22 @@ class ProjectReportTest(unittest.TestCase):
         totals = project_report.compute(export)["totals"]
         self.assertEqual((totals["open"], totals["progress_pct"]), (0, 100))
 
-    def test_build_writes_page_without_svg_script(self):
-        (self.out / "narrative.json").write_text(json.dumps(NARRATIVE), encoding="utf-8")
+    def test_build_writes_a_full_page_without_graph(self):
+        narrative = dict(NARRATIVE, milestones={"Staging": "In progress."})
+        (self.out / "narrative.json").write_text(json.dumps(narrative), encoding="utf-8")
         self.assertEqual(project_report.main(["build", "--out", str(self.out)]), 0)
         html = (self.out / "report.html").read_text(encoding="utf-8")
+        self.assertTrue(html.startswith("<!doctype html>"))
         self.assertIn("<title>Staging then production (made up)</title>", html)
         self.assertNotIn("__PAYLOAD__", html)
-        svg_part = html[html.index("<svg"):html.index("</svg>")]
-        self.assertNotIn("<script", svg_part)
+        self.assertNotIn("<svg", html)  # the dependency graph is not part of the page
+
+    def test_labels_skip_the_type_group(self):
+        labels = [{"name": "Proof", "group": "Type"}, {"name": "modelo-hub", "group": "repo"}, {"name": "urgent"}]
+        self.assertEqual(project_report.filter_labels(labels), ["repo/modelo-hub", "urgent"])
 
     def test_build_refuses_unknown_ticket_and_status(self):
-        bad = dict(NARRATIVE, status="fine", blockers=[{"id": "ZZ-9", "why": "x"}])
+        bad = dict(NARRATIVE, status="fine", blockers=[{"id": "ZZ-9", "why": "x"}], milestones={"Nope": "x"})
         (self.out / "narrative.json").write_text(json.dumps(bad), encoding="utf-8")
         self.assertEqual(project_report.main(["build", "--out", str(self.out)]), 1)
         self.assertFalse((self.out / "report.html").exists())

@@ -4,11 +4,11 @@ Two steps, so the facts and the judgment stay apart:
 
     collect   one read of the project (linear_deps.fetch_live, keys from ~/.config/linear)
               -> OUT/graph.json   the whole graph (linear-deps/1 export)
-              -> OUT/project.svg  the clickable dependency graph (standalone SVG)
+              -> OUT/project.svg  the dependency graph, standalone, for the developer (never put in the page)
               -> OUT/report.json  counts, progress, open blockers, cycles, unassigned work
 
     build     the agent's narrative (OUT/narrative.json, fixed keys) + the template
-              -> OUT/report.html  one self-contained page, ready for the Artifact tool
+              -> OUT/report.html  one self-contained HTML document, ready to publish as an Artifact
 
 `build` refuses a narrative that names an issue the project does not contain, so the
 judgment chapter can only point at tickets that exist.
@@ -24,7 +24,6 @@ import argparse
 import datetime
 import json
 import os
-import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -138,13 +137,27 @@ def collect(args):
     return 0
 
 
-def validate_narrative(narrative, all_ids):
+def filter_labels(labels):
+    """Labels worth a filter: the "Type" group is already the Type filter, the rest reads group/name."""
+    out = []
+    for l in labels or []:
+        group = (l.get("group") or "").strip()
+        if group.lower() == linear_deps.TYPE_GROUP:
+            continue
+        out.append("%s/%s" % (group, l["name"]) if group else l["name"])
+    return out
+
+
+def validate_narrative(narrative, all_ids, milestones=()):
     """Every id the narrative names must be an issue of the project; the status must be a known value."""
     errors = []
     if narrative.get("status") not in STATUS_VALUES:
         errors.append("status must be one of %s" % ", ".join(STATUS_VALUES))
     if not str(narrative.get("headline", "")).strip():
         errors.append("headline is empty")
+    for name in narrative.get("milestones", {}):
+        if name not in milestones:
+            errors.append("milestones: %r is not a milestone of the project" % name)
     for key in ("blockers", "risks"):
         for item in narrative.get(key, []):
             ident = item.get("id")
@@ -153,46 +166,27 @@ def validate_narrative(narrative, all_ids):
     return errors
 
 
-SCRIPT_RE = re.compile(r"<script\b.*?</script>", re.S)
-
-
-def inline_svg(svg):
-    """The standalone SVG made safe to sit inside an HTML page: scripts removed.
-
-    Its hover preview and click-to-pin scripts assume the SVG is the whole document (they bind to
-    `document.documentElement` and fit the drawing to the window). Inside a page that breaks, so the
-    inline copy keeps the boxes as plain links and the interactive file is published next to the
-    page and opened on its own (`project.svg`).
-    """
-    cleaned = SCRIPT_RE.sub("", svg)
-    if "<svg" not in cleaned or "<script" in cleaned:
-        raise SystemExit("error: linear_deps SVG changed shape; update inline_svg()")
-    return cleaned
-
-
 def build(args):
     out = Path(args.out)
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     export = json.loads((out / "graph.json").read_text(encoding="utf-8"))
     narrative = json.loads(Path(args.narrative or out / "narrative.json").read_text(encoding="utf-8"))
     all_ids = {n["identifier"] for n in export["nodes"] if not n["external"]}
-    errors = validate_narrative(narrative, all_ids)
+    errors = validate_narrative(narrative, all_ids, report["milestones"])
     if errors:
         print("narrative refused:\n  " + "\n  ".join(errors), file=sys.stderr)
         return 1
     nodes = {n["identifier"]: {"title": n["title"], "url": n["url"], "state_name": n.get("state_name"),
                                "state": n.get("state"), "type": n.get("type"), "milestone": n.get("milestone"),
-                               "assignee": n.get("assignee"), "labels": [l["name"] for l in n.get("labels") or []],
-                               "blocked_by": n["blocked_by"], "blocks": n["blocks"]}
+                               "assignee": n.get("assignee"), "labels": filter_labels(n.get("labels"))}
              for n in export["nodes"] if not n["external"]}
     payload = {"report": report, "narrative": narrative, "nodes": nodes, "url": export["project"].get("url") or None}
     blob = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
-    svg = inline_svg((out / "project.svg").read_text(encoding="utf-8"))
     html = TEMPLATE.read_text(encoding="utf-8")
-    if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__GRAPH_SVG__", "__TITLE__")):
+    if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__TITLE__")):
         raise SystemExit("error: template placeholders missing")
     title = report["project"].replace("&", "&amp;").replace("<", "&lt;")
-    html = html.replace("__TITLE__", title).replace("__PAYLOAD__", blob).replace("__GRAPH_SVG__", svg)
+    html = html.replace("__TITLE__", title).replace("__PAYLOAD__", blob)
     write(out / "report.html", html)
     print("wrote " + str(out / "report.html"))
     return 0
