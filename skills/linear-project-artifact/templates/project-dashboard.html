@@ -45,6 +45,12 @@ main { display: grid; gap: 20px; min-width: 0; }
 .sidebar details.dd > summary { width: 100%; padding: 4px 10px; justify-content: space-between; }
 .sidebar details.dd > summary::after { margin-left: auto; }
 .sidebar .menu { position: static; box-shadow: none; max-width: none; min-width: 0; max-height: 200px; margin-top: 4px; padding: 4px; }
+.fav-toggle { font: inherit; cursor: pointer; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; background: var(--surface); color: var(--fg); display: flex; gap: 6px; align-items: center; }
+.fav-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.fav-toggle .n { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.star { font: inherit; font-size: 16px; line-height: 1; cursor: pointer; border: 0; background: transparent; color: var(--muted); padding: 0 4px; }
+.star[aria-pressed="true"] { color: var(--s-started); }
+td.fav, th.fav { width: 1%; text-align: center; padding-left: 4px; padding-right: 4px; }
 #store-note { font-size: 12px; margin: 4px 0 0; color: var(--warn); }
 h1 { font-size: 22px; margin: 0; text-wrap: balance; }
 h2 { font-size: 16px; margin: 0 0 10px; }
@@ -122,6 +128,7 @@ td.id { white-space: nowrap; }
 <div class="layout">
 <aside class="sidebar" aria-label="Filtres">
   <h2>Filtres</h2>
+  <button type="button" class="fav-toggle" id="fav-toggle" aria-pressed="false" title="Ne montrer que les tickets suivis"></button>
   <div id="filters"><span id="dd-status"></span><span id="dd-type"></span><span id="dd-label"></span></div>
   <p id="store-note" role="status" hidden></p>
 </aside>
@@ -161,7 +168,7 @@ td.id { white-space: nowrap; }
       <div class="kpis" id="kpis"></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Ticket</th><th>Titre</th><th>Statut</th><th>Type</th><th>Assigné</th></tr></thead>
+          <thead><tr><th class="fav" title="Favori" aria-label="Favori">★</th><th>Ticket</th><th>Titre</th><th>Statut</th><th>Type</th><th>Assigné</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
@@ -181,7 +188,7 @@ td.id { white-space: nowrap; }
   var STATUS_LABEL = { on_track: 'Dans les temps', at_risk: 'À risque', blocked: 'Bloqué' };
   // One key per project, from its URL when the page has one (two projects can share a name).
   var KEY = 'linear-report:' + (P.url || R.project), LEGACY_KEY = 'linear-report:' + R.project;
-  var state = { tab: ALL, off: { status: [], type: [], label: [] } };
+  var state = { tab: ALL, off: { status: [], type: [], label: [] }, favs: [], onlyFav: false };
   var FILTERS = [
     { key: 'status', title: 'Statut', host: 'dd-status', of: function (n) { return [n.state_name || '?']; } },
     { key: 'type', title: 'Type', host: 'dd-type', of: function (n) { return [n.type || 'Sans type']; } },
@@ -225,6 +232,9 @@ td.id { white-space: nowrap; }
           if (Array.isArray(s.off[k])) state.off[k] = s.off[k].filter(function (v) { return typeof v === 'string'; });
         });
       }
+      // Favourites are ticket ids; an id missing from today's data is kept and simply never shown.
+      if (Array.isArray(s.favs)) state.favs = s.favs.filter(function (v) { return typeof v === 'string'; });
+      if (typeof s.onlyFav === 'boolean') state.onlyFav = s.onlyFav;
     } catch (e) {}
   }
   function save() { storeSet(KEY, JSON.stringify(state)); }
@@ -266,7 +276,9 @@ td.id { white-space: nowrap; }
   }
 
   function inTab(n, tab) { return tab === ALL || (n.milestone || NO_MS) === tab; }
+  function isFav(id) { return state.favs.indexOf(id) >= 0; }
   function passes(n) {
+    if (state.onlyFav && !isFav(n.id)) return false;
     return FILTERS.every(function (f) {
       var off = state.off[f.key];
       return !off.length || f.of(n).some(function (v) { return off.indexOf(v) < 0; });
@@ -304,6 +316,14 @@ td.id { white-space: nowrap; }
     });
   }
 
+  // Sidebar control: only starred tickets still present in the current data are counted.
+  function renderFav() {
+    var b = document.getElementById('fav-toggle');
+    var n = rows.filter(function (r) { return isFav(r.id); }).length;
+    b.setAttribute('aria-pressed', String(state.onlyFav));
+    b.innerHTML = '<span aria-hidden="true">★</span> Favoris <span class="n" id="fav-count">' + n + '</span>';
+  }
+
   function renderPanel() {
     var tabRows = rows.filter(function (r) { return inTab(r, curTab()); });
     var shown = tabRows.filter(passes).sort(function (a, b) {
@@ -325,18 +345,30 @@ td.id { white-space: nowrap; }
     ].map(function (k) { return '<div class="kpi"><span class="muted">' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('');
 
     document.getElementById('rows').innerHTML = shown.map(function (n) {
-      return '<tr><td class="id">' + link(n.id) + '</td><td>' + esc(n.title) + '</td><td><span class="dot ' + esc(n.state) + '"></span>'
+      var f = isFav(n.id);
+      return '<tr><td class="fav"><button type="button" class="star" data-fav="' + esc(n.id) + '" aria-pressed="' + f
+        + '" aria-label="' + (f ? 'Retirer ' : 'Suivre ') + esc(n.id) + ' des favoris" title="Favori">' + (f ? '★' : '☆') + '</button></td><td class="id">' + link(n.id) + '</td><td>' + esc(n.title) + '</td><td><span class="dot ' + esc(n.state) + '"></span>'
         + esc(n.state_name || '') + '</td><td>' + esc(n.type || '—') + '</td><td>' + esc(n.assignee || '—') + '</td></tr>';
-    }).join('') || '<tr><td colspan="5" class="muted">Aucun ticket pour ces filtres.</td></tr>';
+    }).join('') || '<tr><td colspan="6" class="muted">' + (state.onlyFav && !state.favs.length ? 'Aucun favori : cliquez sur ☆ à côté d’un ticket.' : 'Aucun ticket pour ces filtres.') + '</td></tr>';
     document.getElementById('count').textContent = shown.length + ' ticket(s) affiché(s) sur ' + tabRows.length;
   }
 
-  function renderAll() { renderTabs(); renderFilters(); renderPanel(); }
+  function renderAll() { renderTabs(); renderFav(); renderFilters(); renderPanel(); }
 
   document.getElementById('tabs').addEventListener('click', function (e) {
     var t = e.target.closest('button[data-tab]');
     if (!t) return;
     state.tab = t.getAttribute('data-tab'); save(); renderAll();
+  });
+  document.getElementById('rows').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-fav]');
+    if (!b) return;
+    var id = b.getAttribute('data-fav'), i = state.favs.indexOf(id);
+    if (i >= 0) state.favs.splice(i, 1); else state.favs.push(id);
+    save(); renderFav(); renderPanel();
+  });
+  document.getElementById('fav-toggle').addEventListener('click', function () {
+    state.onlyFav = !state.onlyFav; save(); renderFav(); renderPanel();
   });
   document.getElementById('filters').addEventListener('change', function (e) {
     var el = e.target, off;

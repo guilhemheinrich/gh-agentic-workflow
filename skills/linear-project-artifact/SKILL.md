@@ -36,6 +36,7 @@ milestone means is [`linear-semantics`](../linear-semantics/SKILL.md).
 |---|---|---|
 | Compte-rendu | `narrative.json`, written by the agent | status pill (`on_track`, `at_risk`, `blocked`), one-sentence verdict, summary, blocking points with the next action, risks, next steps |
 | Filtres (left sidebar) | derived from the tickets of the selected tab | three compact dropdowns with checkboxes, each with a "Tout cocher / décocher" box on top: **Statut**, **Type** (the Linear "Type" label group) and **Label** (every other label, shown `group/name`). Every value starts checked. Under 900px the sidebar stacks above the content |
+| Favoris (left sidebar, above the filters) | the viewer's own stars | a toggle button "★ Favoris" with a visible count of the starred tickets present in the data; pressed, it shows only starred tickets, combined with the tab and the Statut / Type / Label filters. Every table row starts with a ☆/★ button (first column) to follow or unfollow the ticket |
 | Avancement par jalon | `graph.json`, `report.json` | **one central card**: tabs (one per milestone in Linear's order, plus "Tous les jalons"), then for the selected tab its sentence from `narrative.milestones`, a progress bar, counts (done, in progress, to do, canceled) and the ticket table |
 
 Filters are dropdowns, never chips and never a separate card. Filters and tab drive the counts,
@@ -52,6 +53,10 @@ project and coming back changes nothing. Rules that keep it from resetting:
   display only; the remembered name stays and applies again when the data has it.
 - "Tout décocher" only touches the values of the tab on screen; what was unchecked for other
   tabs is kept.
+- Favourites (ticket ids) and the "Favoris" toggle are stored in the same per-project entry,
+  so they survive a reload and the live refresh. A starred ticket missing from the data (deleted,
+  moved, live not loaded) is neither counted nor shown, never crashes, and stays stored: it
+  reappears starred if the data has it again.
 - Storage goes localStorage, then sessionStorage, then page memory. When the sandbox refuses
   storage the sidebar says so ("Sélection non mémorisée…") instead of failing silently.
 

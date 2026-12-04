@@ -61,6 +61,87 @@ const liveOf = (extra = []) => (P) => Object.keys(P.nodes).map((id) => {
     projectMilestone: n.milestone ? { name: n.milestone } : null };
 }).concat(extra);
 
+const star = (d, id) => doc(d).querySelector('button[data-fav="' + id + '"]');
+const favToggle = (d) => doc(d).getElementById('fav-toggle');
+const favCount = (d) => doc(d).getElementById('fav-count').textContent;
+
+test('every row has a star; toggling it fills it and counts it in the sidebar', async () => {
+  const d = await visit();
+  clickTab(d, 'Staging');
+  assert.equal(doc(d).querySelectorAll('#rows button[data-fav]').length, shown(d).length, 'one star per row');
+  assert.equal(star(d, 'MS-2').getAttribute('aria-pressed'), 'false');
+  assert.equal(favCount(d), '0');
+  star(d, 'MS-2').click(); star(d, 'MS-7').click();
+  assert.equal(star(d, 'MS-2').getAttribute('aria-pressed'), 'true');
+  assert.equal(star(d, 'MS-2').textContent, '★');
+  assert.equal(favCount(d), '2');
+  star(d, 'MS-2').click();
+  assert.equal(star(d, 'MS-2').getAttribute('aria-pressed'), 'false');
+  assert.equal(favCount(d), '1');
+});
+
+test('the Favoris toggle shows only starred tickets and combines with tab and filters', async () => {
+  const d = await visit();
+  clickTab(d, 'Staging');
+  star(d, 'MS-2').click(); star(d, 'MS-7').click(); star(d, 'MS-1').click();
+  favToggle(d).click();
+  assert.equal(favToggle(d).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(shown(d), ['MS-2', 'MS-7', 'MS-1']);
+  toggle(d, 'status', 'Done', false);
+  assert.deepEqual(shown(d), ['MS-2', 'MS-7'], 'status filter still applies');
+  toggle(d, 'type', 'Bug', false);
+  assert.deepEqual(shown(d), ['MS-7'], 'type filter still applies');
+  clickTab(d, 'Production');
+  assert.deepEqual(shown(d).filter((id) => ['MS-2', 'MS-7', 'MS-1'].indexOf(id) < 0), [], 'only starred tickets, whatever the tab');
+  favToggle(d).click();
+  assert.ok(shown(d).length > 0, 'toggle off brings the other tickets back');
+});
+
+test('favourites and the toggle survive a reload, per project', async () => {
+  let d = await visit();
+  star(d, 'MS-2').click(); star(d, 'MS-6').click(); favToggle(d).click();
+  const store = stored(d);
+  store['linear-report:Another project'] = JSON.stringify({ tab: '__all', off: { status: [], type: [], label: [] }, favs: ['X-1'], onlyFav: false });
+  d = await visit({ store });
+  assert.equal(favToggle(d).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(shown(d).sort(), ['MS-2', 'MS-6']);
+  assert.equal(favCount(d), '2');
+  assert.deepEqual(JSON.parse(stored(d)['linear-report:Another project']).favs, ['X-1'], 'the other project is untouched');
+  star(d, 'MS-2').click();
+  assert.deepEqual(JSON.parse(stored(d)['linear-report:Another project']).favs, ['X-1'], 'starring here does not leak there');
+});
+
+test('favourites survive the live refresh; a vanished ticket leaves no ghost and no crash', async () => {
+  const store = { [KEY]: JSON.stringify({ tab: '__all', off: { status: [], type: [], label: [] }, favs: ['MS-2', 'GONE-9'], onlyFav: true }) };
+  let d = await visit({ store, live: liveOf() });
+  assert.equal(doc(d).getElementById('live').textContent.startsWith('Live'), true);
+  assert.deepEqual(shown(d), ['MS-2']);
+  assert.equal(favCount(d), '1', 'the ghost is not counted');
+  assert.ok(!doc(d).querySelector('button[data-fav="GONE-9"]'), 'no ghost row');
+  // live no longer knows MS-2: nothing shown, nothing thrown, the star stays stored
+  d = await visit({ store: stored(d), live: (P) => liveOf()(P).filter((i) => i.id !== 'MS-2') });
+  assert.deepEqual(shown(d), []);
+  assert.equal(favCount(d), '0');
+  assert.ok(doc(d).querySelector('#rows td.muted'), 'an empty-state row is shown');
+  assert.deepEqual(JSON.parse(stored(d)[KEY]).favs, ['MS-2', 'GONE-9'], 'stored favourites are not pruned');
+});
+
+test('a malformed favs entry is ignored', async () => {
+  const store = { [KEY]: JSON.stringify({ tab: '__all', favs: 'oops', onlyFav: 'yes' }) };
+  const d = await visit({ store });
+  assert.equal(favCount(d), '0');
+  assert.equal(favToggle(d).getAttribute('aria-pressed'), 'false');
+  assert.ok(shown(d).length > 0);
+});
+
+test('storage that throws: stars still work for the session and the viewer is told', async () => {
+  const d = await visit({ brokenStorage: true });
+  star(d, 'MS-2').click(); favToggle(d).click();
+  assert.deepEqual(shown(d), ['MS-2']);
+  assert.equal(favCount(d), '1');
+  assert.ok(!doc(d).getElementById('store-note').hidden, 'the not-remembered note is visible');
+});
+
 test('the three filters live in a left sidebar, with a select-all box each', async () => {
   const d = await visit();
   const side = doc(d).querySelector('aside.sidebar');
