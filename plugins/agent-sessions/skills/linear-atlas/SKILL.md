@@ -37,7 +37,10 @@ Docker. The vocabulary they check against (types, complexity, features, proofs) 
 the [`linear-semantics`](../linear-semantics/SKILL.md) skill, read from
 `../linear-semantics/references/semantics.json` (override with `LINEAR_SEMANTICS`
 or `--semantics`). Publishing findings and following a spec are
-[`linear-tracker`](../linear-tracker/SKILL.md).
+[`linear-tracker`](../linear-tracker/SKILL.md). Turning a project's data into a
+shareable Claude Artifact (compte-rendu, milestone tabs, filters, graph) is
+[`linear-project-artifact`](../linear-project-artifact/SKILL.md), which calls
+`linear_deps.py` from here.
 
 ## Dependency graph of a project — SVG for humans, JSON for agents
 

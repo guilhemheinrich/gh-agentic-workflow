@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__TITLE__</title>
+<style>
+/* Layout: a header, one compte-rendu card, then ONE central card whose tabs are the milestones.
+   Inside that card: dropdown filters, then the progress, counts and table of the selected tab.
+   Tokens are defined once on :root; dark values repeat under the two dark guards. */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --fg: #1c1d21; --muted: #62656e; --line: #dcdde2;
+  --accent: #3b5bdb; --accent-fg: #ffffff; --ok: #2f9e44; --warn: #e8590c; --bad: #c92a2a;
+  --s-started: #e8a317; --s-todo: #9aa0ad; --s-done: #2f9e44; --s-off: #b8bcc6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15161a; --surface: #1e2026; --fg: #eceef2; --muted: #9aa0ad; --line: #2e3139;
+    --accent: #8ea6ff; --accent-fg: #15161a; --ok: #69db7c; --warn: #ffa94d; --bad: #ff8787;
+    --s-started: #f2c94c; --s-todo: #7c8393; --s-done: #69db7c; --s-off: #565c69;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15161a; --surface: #1e2026; --fg: #eceef2; --muted: #9aa0ad; --line: #2e3139;
+  --accent: #8ea6ff; --accent-fg: #15161a; --ok: #69db7c; --warn: #ffa94d; --bad: #ff8787;
+  --s-started: #f2c94c; --s-todo: #7c8393; --s-done: #69db7c; --s-off: #565c69;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 14px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 48px;
+}
+main { max-width: 1100px; margin: 0 auto; display: grid; gap: 20px; min-width: 0; }
+h1 { font-size: 22px; margin: 0; text-wrap: balance; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+h3 { font-size: 15px; margin: 0; }
+p { margin: 0 0 8px; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+.card, header.top { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.card { padding: 16px; }
+header.top { padding: 16px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
+.s-on_track { color: var(--ok); } .s-at_risk { color: var(--warn); } .s-blocked { color: var(--bad); }
+.live-off { color: var(--muted); } .live-on { color: var(--ok); } .live-warn { color: var(--warn); }
+#refresh { font: inherit; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; background: var(--surface); color: var(--fg); }
+.grid2 { display: grid; gap: 16px; grid-template-columns: 1fr; min-width: 0; }
+@media (min-width: 760px) { .grid2 { grid-template-columns: 1fr 1fr; } }
+ul { margin: 0; padding-left: 18px; }
+li { margin: 4px 0; }
+
+/* Central card: milestone tabs */
+.central { padding: 0; overflow: visible; }
+.tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); padding: 0 8px; scrollbar-width: thin; }
+.tabs button {
+  font: inherit; color: var(--muted); background: transparent; border: 0; border-bottom: 3px solid transparent;
+  padding: 12px 12px 10px; cursor: pointer; white-space: nowrap; flex: none;
+}
+.tabs button:hover { color: var(--fg); }
+.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+.tabs .n { color: var(--muted); font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.panel { padding: 16px; display: grid; gap: 14px; min-width: 0; }
+
+/* Dropdown filters */
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar .count { margin-left: auto; color: var(--muted); font-size: 12px; }
+details.dd { position: relative; }
+details.dd > summary {
+  list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px;
+  background: var(--surface); user-select: none; display: flex; gap: 6px; align-items: center;
+}
+details.dd > summary::-webkit-details-marker { display: none; }
+details.dd > summary::after { content: "▾"; color: var(--muted); font-size: 11px; }
+details.dd[open] > summary { border-color: var(--accent); }
+details.dd.active > summary { border-color: var(--accent); color: var(--accent); }
+.menu {
+  position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 220px; max-width: min(340px, 86vw);
+  max-height: 320px; overflow: auto; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+.menu label { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.menu label:hover { background: var(--bg); }
+.menu .all { border-bottom: 1px solid var(--line); margin-bottom: 4px; font-weight: 600; border-radius: 6px 6px 0 0; }
+.menu input { accent-color: var(--accent); }
+
+/* Selected tab */
+.note { color: var(--muted); }
+.bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--s-done); }
+.kpis { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 760px) { .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.kpi { display: block; }
+.kpi b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+td.id { white-space: nowrap; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--s-todo); }
+.dot.started { background: var(--s-started); } .dot.completed { background: var(--s-done); }
+.dot.canceled, .dot.duplicate { background: var(--s-off); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div>
+      <h1 id="pname">Projet</h1>
+      <div class="muted" id="pmeta"></div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="pill live-off" id="live" role="status">Instantané</span>
+      <button type="button" id="refresh" hidden>Rafraîchir</button>
+      <a id="plink" href="#" target="_blank" rel="noopener">Ouvrir le projet dans Linear</a>
+    </div>
+  </header>
+
+  <section class="card" id="compte-rendu" aria-labelledby="h-cr">
+    <h2 id="h-cr">Compte-rendu</h2>
+    <div id="cr-body"></div>
+  </section>
+
+  <section class="card central" aria-labelledby="h-detail">
+    <h2 id="h-detail" style="padding:16px 16px 0">Avancement par jalon</h2>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Jalons"></div>
+    <div class="panel">
+      <div class="toolbar" id="toolbar">
+        <span id="dd-status"></span><span id="dd-type"></span><span id="dd-label"></span>
+        <span class="count" id="count"></span>
+      </div>
+      <div>
+        <h3 id="ms-name"></h3>
+        <p class="note" id="ms-note" style="margin-top:4px"></p>
+      </div>
+      <div>
+        <div class="bar" aria-hidden="true"><i id="bar" style="width:0"></i></div>
+        <div class="muted" id="bar-txt" style="margin-top:4px"></div>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Ticket</th><th>Titre</th><th>Statut</th><th>Type</th><th>Assigné</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="application/json" id="payload">__PAYLOAD__</script>
+<script>
+(function () {
+  var P = JSON.parse(document.getElementById('payload').textContent);
+  var R = P.report, N = P.narrative, NODES = P.nodes, MS = R.milestones.slice();
+  var NO_MS = 'Sans jalon', ALL = '__all';
+  var CLOSED = ['completed', 'canceled', 'duplicate'];
+  var ORDER = { started: 0, unstarted: 1, backlog: 1, triage: 1, completed: 2, canceled: 3, duplicate: 3 };
+  var STATUS_LABEL = { on_track: 'Dans les temps', at_risk: 'À risque', blocked: 'Bloqué' };
+  var KEY = 'linear-report:' + R.project;
+  var state = { tab: ALL, off: { status: [], type: [], label: [] } };
+  var FILTERS = [
+    { key: 'status', title: 'Statut', host: 'dd-status', of: function (n) { return [n.state_name || '?']; } },
+    { key: 'type', title: 'Type', host: 'dd-type', of: function (n) { return [n.type || 'Sans type']; } },
+    { key: 'label', title: 'Label', host: 'dd-label', of: function (n) { return n.labels.length ? n.labels : ['Sans label']; } }
+  ];
+  var rows = [];
+  function setNodes(nodes) {
+    NODES = nodes;
+    rows = Object.keys(NODES).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); })
+      .map(function (id) { return Object.assign({ id: id }, NODES[id]); });
+  }
+  setNodes(NODES);
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function link(id) {
+    var n = NODES[id];
+    return n && n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(id) + '</a>' : esc(id);
+  }
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (s && s.off) { state.off = Object.assign(state.off, s.off); }
+      if (s && (s.tab === ALL || MS.indexOf(s.tab) >= 0)) state.tab = s.tab;
+    } catch (e) {}
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  document.getElementById('pname').textContent = R.project;
+  function setMeta(txt) { document.getElementById('pmeta').textContent = txt; }
+  setMeta('Instantané du ' + R.generated + ' · ' + R.totals.total + ' tickets');
+  var plink = document.getElementById('plink');
+  if (P.url) plink.href = P.url; else plink.hidden = true;
+
+  function renderCompteRendu() {
+    var h = [];
+    h.push('<p class="muted" style="font-size:12px">Analyse rédigée le ' + esc(R.generated) + ' ; les tickets et chiffres des jalons ci-dessous peuvent être plus récents (live).</p>');
+    h.push('<p><span class="pill s-' + esc(N.status) + '">' + esc(STATUS_LABEL[N.status] || N.status) + '</span></p>');
+    h.push('<p style="font-size:16px;font-weight:600;margin:8px 0">' + esc(N.headline) + '</p>');
+    (N.summary || []).forEach(function (p) { h.push('<p>' + esc(p) + '</p>'); });
+    h.push('<div class="grid2" style="margin-top:14px"><div><h2>Points bloquants</h2>');
+    h.push((N.blockers && N.blockers.length) ? '<ul>' + N.blockers.map(function (b) {
+      return '<li>' + link(b.id) + ' — ' + esc(b.why) + (b.next ? ' <span class="muted">Action : ' + esc(b.next) + '</span>' : '') + '</li>';
+    }).join('') + '</ul>' : '<p class="muted">Aucun point bloquant relevé.</p>');
+    h.push('</div><div><h2>Risques</h2>');
+    h.push((N.risks && N.risks.length) ? '<ul>' + N.risks.map(function (r) {
+      return '<li>' + (r.id ? link(r.id) + ' — ' : '') + esc(r.text) + '</li>';
+    }).join('') + '</ul>' : '<p class="muted">Aucun risque relevé.</p>');
+    h.push('<h2 style="margin-top:14px">Prochaines étapes</h2>');
+    h.push((N.next && N.next.length) ? '<ul>' + N.next.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '<p class="muted">—</p>');
+    h.push('</div></div>');
+    document.getElementById('cr-body').innerHTML = h.join('');
+  }
+
+  function inTab(n, tab) { return tab === ALL || (n.milestone || NO_MS) === tab; }
+  function passes(n) {
+    return FILTERS.every(function (f) {
+      var off = state.off[f.key];
+      return !off.length || f.of(n).some(function (v) { return off.indexOf(v) < 0; });
+    });
+  }
+
+  function renderTabs() {
+    var tabs = [ALL].concat(MS);
+    document.getElementById('tabs').innerHTML = tabs.map(function (t) {
+      var n = rows.filter(function (r) { return inTab(r, t); }).length;
+      return '<button role="tab" aria-selected="' + (state.tab === t) + '" data-tab="' + esc(t) + '">'
+        + esc(t === ALL ? 'Tous les jalons' : t) + '<span class="n">' + n + '</span></button>';
+    }).join('');
+  }
+
+  // Dropdown filters: every value starts checked, "Tout" checks or unchecks the whole list.
+  function renderFilters() {
+    FILTERS.forEach(function (f) {
+      var host = document.getElementById(f.host);
+      var wasOpen = host.firstChild && host.firstChild.open;
+      var values = {};
+      rows.filter(function (r) { return inTab(r, state.tab); }).forEach(function (r) { f.of(r).forEach(function (v) { values[v] = 1; }); });
+      var list = Object.keys(values).sort();
+      var off = state.off[f.key];
+      var checked = list.filter(function (v) { return off.indexOf(v) < 0; }).length;
+      var active = checked < list.length;
+      host.innerHTML = '<details class="dd' + (active ? ' active' : '') + '"' + (wasOpen ? ' open' : '') + '><summary>' + esc(f.title)
+        + ' <span class="muted">' + (active ? checked + '/' + list.length : 'tous') + '</span></summary><div class="menu">'
+        + '<label class="all"><input type="checkbox" data-all="' + f.key + '"' + (checked === list.length ? ' checked' : '') + '> Tout cocher / décocher</label>'
+        + list.map(function (v) {
+          return '<label><input type="checkbox" data-key="' + f.key + '" data-val="' + esc(v) + '"' + (off.indexOf(v) < 0 ? ' checked' : '') + '> ' + esc(v) + '</label>';
+        }).join('') + '</div></details>';
+      var all = host.querySelector('input[data-all]');
+      if (all) all.indeterminate = checked > 0 && checked < list.length;
+    });
+  }
+
+  function renderPanel() {
+    var tabRows = rows.filter(function (r) { return inTab(r, state.tab); });
+    var shown = tabRows.filter(passes).sort(function (a, b) {
+      return (ORDER[a.state] - ORDER[b.state]) || a.id.localeCompare(b.id, undefined, { numeric: true });
+    });
+    var all = state.tab === ALL;
+    document.getElementById('ms-name').textContent = all ? 'Tous les jalons' : state.tab;
+    var note = all ? '' : ((N.milestones || {})[state.tab] || '');
+    var noteEl = document.getElementById('ms-note');
+    noteEl.textContent = note; noteEl.hidden = !note;
+
+    var count = function (types) { return shown.filter(function (n) { return types.indexOf(n.state) >= 0; }).length; };
+    var done = count(['completed']), dropped = count(['canceled', 'duplicate']);
+    var base = shown.length - dropped, pct = base ? Math.round(100 * done / base) : 0;
+    document.getElementById('bar').style.width = pct + '%';
+    document.getElementById('bar-txt').textContent = done + ' terminés sur ' + base + ' (hors annulés) · ' + pct + ' %';
+    document.getElementById('kpis').innerHTML = [
+      ['Terminés', done], ['En cours', count(['started'])], ['À faire', count(['unstarted', 'backlog', 'triage'])], ['Annulés ou doublons', dropped]
+    ].map(function (k) { return '<div class="kpi"><span class="muted">' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('');
+
+    document.getElementById('rows').innerHTML = shown.map(function (n) {
+      return '<tr><td class="id">' + link(n.id) + '</td><td>' + esc(n.title) + '</td><td><span class="dot ' + esc(n.state) + '"></span>'
+        + esc(n.state_name || '') + '</td><td>' + esc(n.type || '—') + '</td><td>' + esc(n.assignee || '—') + '</td></tr>';
+    }).join('') || '<tr><td colspan="5" class="muted">Aucun ticket pour ces filtres.</td></tr>';
+    document.getElementById('count').textContent = shown.length + ' ticket(s) affiché(s) sur ' + tabRows.length;
+  }
+
+  function renderAll() { renderTabs(); renderFilters(); renderPanel(); }
+
+  document.getElementById('tabs').addEventListener('click', function (e) {
+    var t = e.target.closest('button[data-tab]');
+    if (!t) return;
+    state.tab = t.getAttribute('data-tab'); save(); renderAll();
+  });
+  document.getElementById('toolbar').addEventListener('change', function (e) {
+    var el = e.target, off;
+    if (el.hasAttribute('data-all')) {
+      var key = el.getAttribute('data-all'), f = FILTERS.filter(function (x) { return x.key === key; })[0];
+      var vals = {};
+      rows.filter(function (r) { return inTab(r, state.tab); }).forEach(function (r) { f.of(r).forEach(function (v) { vals[v] = 1; }); });
+      state.off[key] = el.checked ? [] : Object.keys(vals);
+    } else if (el.hasAttribute('data-key')) {
+      off = state.off[el.getAttribute('data-key')];
+      var v = el.getAttribute('data-val'), i = off.indexOf(v);
+      if (el.checked && i >= 0) off.splice(i, 1);
+      if (!el.checked && i < 0) off.push(v);
+    } else return;
+    save(); renderFilters(); renderPanel();
+  });
+  document.addEventListener('click', function (e) {   // a click outside closes the open dropdown
+    document.querySelectorAll('details.dd[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') document.querySelectorAll('details.dd[open]').forEach(function (d) { d.open = false; });
+  });
+
+  // ---- Live layer: the viewer's own Linear connector, else the embedded snapshot stays. ----
+  var SERVER = '__LINEAR_SERVER__', SNAP = { nodes: NODES, ms: MS.slice() };
+  var TYPES = {}, LABELS = {};
+  Object.keys(NODES).forEach(function (id) {
+    var n = NODES[id]; if (n.type) TYPES[n.type] = 1;
+    n.labels.forEach(function (l) { LABELS[l.split('/').pop()] = l; });
+  });
+  var mcp = null, busy = false;
+  function badge(cls, txt) { var b = document.getElementById('live'); b.className = 'pill ' + cls; b.textContent = txt; }
+  function hhmm(d) { return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
+  function payloadOf(res) {
+    var p = res && res.payload;
+    if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { return null; } }
+    if (p && p.structuredContent) p = p.structuredContent;
+    if (p && Array.isArray(p.content) && p.content[0] && typeof p.content[0].text === 'string') { try { p = JSON.parse(p.content[0].text); } catch (e) { return null; } }
+    return p && Array.isArray(p.issues) ? p : null;
+  }
+  function fromLive(i) {
+    var type = null, labels = [];
+    (i.labels || []).forEach(function (l) { if (TYPES[l] && !type) type = l; else if (!TYPES[l]) labels.push(LABELS[l] || l); });
+    return { title: i.title, url: i.url, state_name: i.status, state: i.statusType, type: type,
+      milestone: i.projectMilestone ? i.projectMilestone.name : null, assignee: i.assignee || null, labels: labels };
+  }
+  async function fetchAll() {
+    var out = {}, cursor = null, pages = 0;
+    do {
+      var input = { project: R.project, limit: 250, fields: ['title', 'url', 'status', 'statusType', 'labels', 'assignee', 'projectMilestone'] };
+      if (cursor) input.cursor = cursor;
+      var res = await mcp.callTool(SERVER, 'list_issues', input), p = payloadOf(res);
+      if (!p) throw { code: 'bad_shape' };
+      p.issues.forEach(function (i) { out[i.id] = fromLive(i); });
+      cursor = p.hasNextPage ? p.cursor : null;
+    } while (cursor && ++pages < 20);
+    return out;
+  }
+  var WHY = { needs_reauth: 'reconnecter Linear', server_not_connected: 'connecteur Linear absent', approval_required: 'accès à approuver',
+    not_in_manifest: 'accès non déclaré', blocked_by_policy: 'bloqué par la politique', selection_required: 'choisir un compte Linear' };
+  function snapshot(why) {
+    setNodes(SNAP.nodes); MS = SNAP.ms.slice();
+    badge('live-warn', 'Instantané · live indisponible' + (why ? ' (' + why + ')' : ''));
+    setMeta('Instantané du ' + R.generated + ' · ' + R.totals.total + ' tickets');
+    renderAll();
+  }
+  async function refresh() {
+    if (!mcp || busy) return;
+    busy = true; badge('live-off', 'Mise à jour…');
+    try {
+      var nodes;
+      try { nodes = await fetchAll(); }
+      catch (e) { if (e && e.code === 'server_unavailable') nodes = await fetchAll(); else throw e; }  // one retry, reads only
+      var ms = SNAP.ms.slice();
+      Object.keys(nodes).forEach(function (id) { var m = nodes[id].milestone || NO_MS; if (ms.indexOf(m) < 0) ms.push(m); });
+      setNodes(nodes); MS = ms;
+      if (state.tab !== ALL && MS.indexOf(state.tab) < 0) state.tab = ALL;
+      badge('live-on', 'Live · ' + hhmm(new Date()));
+      setMeta('Données live · ' + rows.length + ' tickets');
+      renderAll();
+    } catch (e) { snapshot(WHY[e && e.code] || ''); }
+    busy = false;
+  }
+  async function goLive() {
+    try { mcp = (window.claude && claude.use) ? await claude.use('mcp') : null; } catch (e) { mcp = null; }
+    if (!mcp) return;                      // no connector API here: the snapshot is all there is
+    var b = document.getElementById('refresh'); b.hidden = false; b.addEventListener('click', refresh);
+    refresh();
+  }
+
+  load();
+  renderCompteRendu();
+  renderAll();
+  goLive();
+})();
+</script>
+</body>
+</html>
