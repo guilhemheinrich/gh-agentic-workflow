@@ -13,6 +13,8 @@
   },
   "scripts": {
     "build:plugins": "node scripts/build-plugins.mjs",
-    "test:plugins": "node --test scripts/plugin-builder/build.test.mjs"
+    "test:plugins": "node --test scripts/plugin-builder/build.test.mjs",
+    "build:agensi": "node scripts/agensi-pack/build.mjs",
+    "test:agensi": "node --test scripts/agensi-pack/build.test.mjs"
   }
 }
