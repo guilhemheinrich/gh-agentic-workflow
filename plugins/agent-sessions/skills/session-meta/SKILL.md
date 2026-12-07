@@ -153,12 +153,18 @@ This table is documentation, not a schema. It only lists who writes what.
 | `pilot` | `session-title.sh pilot --name` | what a pilot session pilots (its Linear project, its roadmap); the title subject, above the spec slug |
 | `parent_session` / `children` | a pilot opening a child session | the link between a pilot and the sessions it launched, in either direction |
 | `split_events` | the agent, when it proposes a split | `[{title, turn}]` — the measurement the split check never had |
+| `clips` / `clip_seq` | the `/agent-sessions:clip` command, through `scripts/clip.py` | `[{id, kind: ref\|note, title, url \| text}]` pinned by the user, mandatory in every closing summary until cleared; `clip_seq` hands out ids that are never reused |
 
 ## Consumers
 
 - **conversation-focus** reads `scope` and `subject`, and injects them into its
   split check. It also counts `turns`. See that skill for the rules. Disable
   with `CONVERSATION_FOCUS_META=0`.
+- **`/agent-sessions:clip`** (`scripts/clip.py`, tests in `test_clip.py`) writes `clips`: add a
+  reference or a note, list, clear by id, kind or all. The conversation-focus
+  hook reads `clips` and makes them mandatory in the summary. Only clips live
+  here: the summary sentences and the links the agent picks by itself stay
+  on-the-fly. See `commands/clip.md`.
 - **session-title** writes `pilot`, and reads `pilot` and, for a focused
   session, `subject`. Once either one is pinned, the title subject stops
   following the agent's per-turn topic.
