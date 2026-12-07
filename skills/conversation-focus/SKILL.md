@@ -150,6 +150,24 @@ then the others by most recent appearance, deduped by URL, capped at
 turn, the next turn re-injects them. The agent still chooses (principle 2);
 the script only supplies the facts.
 
+### Clips: what the user pins
+
+Three layers feed the summary, and only one of them is stored:
+
+| Layer | Content | Where it lives | Cleared by |
+|---|---|---|---|
+| On-the-fly | the 2-3 sentences, the links the agent picks | rewritten every turn | nothing: it changes by itself |
+| Carried | links of past summaries | read back from the transcript (cap 6) | nothing: the agent decides if they still apply |
+| **Clips** | references and notes the user pinned with `/clip` | session-meta key `clips` | `/clip clear <id>\|refs\|notes\|all` |
+
+Example (made-up): `/clip https://github.com/acme/api/pull/28` pins the PR as
+`[PR #28](…)`; `/clip décision : on garde l'API v2 jusqu'en janvier` pins a
+note that the summary folds into its sentences. The prompt hook injects them as
+mandatory, beyond the link cap, until `/clip clear`. It also quotes the exact
+`clip.py` command line with the session id, so `/clip` never has to find it.
+`CONVERSATION_FOCUS_REFS=0` drops pinned references and keeps pinned notes. See
+`commands/clip.md` and the [session-meta](../session-meta/SKILL.md) key table.
+
 ## Design principles (host-agnostic)
 
 These hold whatever the host. A port that breaks one of them is a different

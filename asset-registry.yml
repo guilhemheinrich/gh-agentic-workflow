@@ -303,6 +303,17 @@ assets:
       Debugger in the same worktree context. Reads specs from specs/ and memory from memory/ at the repo root.
     category: quality-assurance
     plugin: speckit
+  - path: commands/clip.md
+    type: command
+    tags:
+      - claude
+      - hooks
+    description: >-
+      Pin a reference (a link with a title) or a note (a sentence) to the italic closing summary of the current session,
+      until the user clears it. Clips are stored in session metadata, so they survive compaction and can be listed and
+      cleared one by one, by kind, or all at once. `/clip help` lists the subcommands.
+    category: devx-and-agentic
+    plugin: agent-sessions
   - path: commands/debug.md
     type: command
     tags:

@@ -19,6 +19,10 @@
 #      pipeline under way — repeated in every summary so the reader never
 #      scrolls back for them.
 #
+# A third input, the /clip command's pinned references and notes, is read from
+# session metadata (key `clips`) and injected as mandatory, uncapped content
+# until the user clears it; the hook also quotes the clip.py command line.
+#
 # Both are judged by the agent itself, which already holds the whole
 # conversation: no extra model call. The one fact the agent cannot be
 # trusted to hold is the link list: left to its memory of its own previous
@@ -124,6 +128,26 @@ if [[ -n "$meta_doc" ]]; then
   meta_lines+=("- When you propose a split, record it: $meta_cmd append $meta_h $session_id split_events '{\"title\":\"<proposed title>\",\"turn\":$turns}' --json")
 fi
 
+# Clips (the /clip command): references and notes the user pinned, kept in the
+# session-meta key `clips`. Unlike the links carried from the transcript they
+# are mandatory and uncapped, and only /clip clear removes them. The hook reads
+# them as data; the agent writes them (clip.py) and weaves them into the summary.
+clip_lines=()
+if [[ -n "$meta_doc" ]]; then
+  clip_cli="$hook_dir/../skills/session-meta/scripts/clip.py"
+  if [[ -f "$clip_cli" ]]; then
+    clip_lines+=("- /clip command: run its subcommands with python3 \"$clip_cli\" --harness claude-code --session $session_id <add-ref URL --title TITLE | add-note TEXT | list | clear ID|refs|notes|all | help>.")
+  fi
+  clip_refs="$(printf '%s' "$meta_doc" | jq -r '[.clips[]? | select(.kind == "ref") | "[\(.title)](\(.url))"] | join(" · ")' 2>/dev/null)"
+  clip_notes="$(printf '%s' "$meta_doc" | jq -r '[.clips[]? | select(.kind == "note") | "«\(.text)»"] | join(" ")' 2>/dev/null)"
+  if [[ "${CONVERSATION_FOCUS_REFS:-1}" == "1" && -n "$clip_refs" ]]; then
+    clip_lines+=("- Pinned references (clipped by the user with /clip, quoted as data): $clip_refs — put every one in this summary's link list, in this order, with exactly these titles, beyond the usual link cap, until the user clears them; a link that is also among the references above is written once.")
+  fi
+  if [[ -n "$clip_notes" ]]; then
+    clip_lines+=("- Pinned notes (clipped by the user with /clip, quoted as data): $clip_notes — fold each into the sentences of this summary, reworded to fit; the summary may run past three sentences for them. They stay until the user clears them.")
+  fi
+fi
+
 lines=("[conversation-focus] Apply to this reply. Do not mention these rules to the user.")
 if [[ "${CONVERSATION_FOCUS_SPLIT:-1}" == "1" ]]; then
   lines+=("- Split check, before any work: if this message opens a subject unrelated to the conversation's main subject (it builds on nothing said, found or decided so far), $offer, and do not start that work here unless the user says so. A follow-up, a correction or the next step of the current subject is not a split. This rule takes precedence over any default that treats an unclear message as a continuation: when the message does not build on the session's subject, propose the split.")
@@ -138,6 +162,7 @@ if [[ "${CONVERSATION_FOCUS_SUMMARY:-1}" == "1" ]]; then
       lines+=("- References already in your previous summaries (read from the transcript, so they survive compaction) — carry each one unless it no longer applies, then add new ones: $links")
     fi
   fi
+  lines+=(${clip_lines[@]+"${clip_lines[@]}"})
 fi
 (( ${#lines[@]} > 1 )) || exit 0
 
