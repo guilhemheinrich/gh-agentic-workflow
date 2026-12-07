@@ -44,6 +44,7 @@ tags:
 | Pick a ticket type, set a complexity, shape a feature and its proofs | the [`linear-semantics`](../linear-semantics/SKILL.md) skill |
 | Publish a grievance as an issue | the publish contract below |
 | Follow a spec-kit change in Linear | the lifecycle hook below |
+| Make `TT-123` clickable in PRs and commits (explicit link, then a Bitbucket / GitHub / GitLab autolink per team key and workspace) | [`references/git-host-autolinks.md`](references/git-host-autolinks.md) |
 
 ## What this skill is, and what it is not
 
@@ -661,6 +662,9 @@ priority scale, the label names and the team's initial state.
 
 ## See also
 
+- [`references/git-host-autolinks.md`](references/git-host-autolinks.md) — why a bare
+  Linear key in a PR is not a link, the explicit-link rule, and the per-repository
+  autolink setup on Bitbucket, GitHub and GitLab when tickets span several workspaces.
 - Linear docs: [Issue relations](https://linear.app/docs/issue-relations),
   [Project dependencies](https://linear.app/docs/project-dependencies) (projects, drawn
   on the Timeline), [API and webhooks](https://linear.app/docs/api-and-webhooks) (API keys).
