@@ -50,19 +50,7 @@ jobs:
 
       - name: Job summary
         if: always()
-        run: |
-          {
-            echo "### Agensi packages"
-            echo
-            if [ -f dist-agensi/manifest.json ]; then
-              echo '```json'
-              cat dist-agensi/manifest.json
-              echo
-              echo '```'
-            else
-              echo "No manifest produced."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/agensi-pack/summary.mjs dist-agensi >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload packages
         if: github.event_name != 'pull_request'

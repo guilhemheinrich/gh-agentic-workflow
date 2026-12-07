@@ -6,10 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import yaml from 'js-yaml';
+import { annotationLines, escapeProperty, formatAnnotation } from './annotations.mjs';
 import { buildPackages } from './build.mjs';
 import { validatePackages } from './config.mjs';
 import { lintArchive, lintListing, lintSkill } from './lint.mjs';
 import { readTree, rewriteFrontmatter, stageSkill } from './stage.mjs';
+import { renderSummary } from './summary.mjs';
 import { createZip, readZip } from './zip.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agensi-test-'));
@@ -413,4 +415,32 @@ test('build: a bad listing fails the build', () => {
   const res = buildPackages({ root, out: tmp() });
   assert.equal(res.ok, false);
   assert.ok(rules(res.results[0].findings, 'error').includes('listing-title'));
+});
+
+test('annotations: error vs warning, escaping, missing file field', () => {
+  assert.equal(
+    formatAnnotation({ level: 'error', rule: 'stage', skill: 'a', file: 'x.md', message: '100% bad\nline2\r' }),
+    '::error title=Agensi stage::a/x.md: 100%25 bad%0Aline2%0D',
+  );
+  assert.equal(formatAnnotation({ level: 'warning', rule: 'script-sibling', skill: 'a', message: 'm' }), '::warning title=Agensi script-sibling::a: m');
+  assert.equal(formatAnnotation({ level: 'warning', rule: 'r', message: 'm' }), '::warning title=Agensi r::m');
+  assert.equal(escapeProperty('a:b,c'), 'a%3Ab%2Cc');
+});
+
+test('annotations: nothing emitted unless GITHUB_ACTIONS is true', () => {
+  const f = [{ level: 'error', rule: 'r', message: 'm' }];
+  assert.deepEqual(annotationLines(f, {}), []);
+  assert.deepEqual(annotationLines(f, { GITHUB_ACTIONS: 'false' }), []);
+  assert.deepEqual(annotationLines(f, { GITHUB_ACTIONS: 'true' }), ['::error title=Agensi r::m']);
+});
+
+test('summary: table and findings from build output; tolerates missing files', () => {
+  const out = tmp();
+  assert.match(renderSummary(path.join(out, 'nope')), /No manifest produced\./);
+  put(out, 'manifest.json', JSON.stringify({ packages: [{ id: 'p1', version: '1.0.0', status: 'ok', errors: 0, warnings: 1 }, { id: 'p2', version: '2.0.0', status: 'failed', errors: 1, warnings: 0 }] }));
+  put(out, 'p1/report.json', JSON.stringify({ errors: [], warnings: [{ level: 'warning', rule: 'script-sibling', skill: 's', file: 'a|b.md', message: 'm' }] }));
+  const md = renderSummary(out);
+  assert.match(md, /\| p1 \| 1\.0\.0 \| ok \| 0 \| 1 \|/);
+  assert.match(md, /\| p2 \| 2\.0\.0 \| failed \| 1 \| 0 \|/);
+  assert.match(md, /- \*\*warning\*\* `script-sibling` `s\/a\|b\.md`: m/);
 });

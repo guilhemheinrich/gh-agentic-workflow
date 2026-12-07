@@ -59,6 +59,20 @@ companion files; `kind: pack` gives `README.md` (first line `# <pack title>`),
 deterministic: sorted entries, fixed mtime (1980-01-01), fixed mode 644, own
 ZIP writer (`zlib` deflate + CRC32), so a repeated build has the same sha256.
 
+## CI visibility
+
+- **Annotations** (`annotations.mjs`): when `GITHUB_ACTIONS=true`, `build.mjs` also
+  prints one workflow command per lint finding after the normal output,
+  `::error title=Agensi <rule>::<skill>/<file>: <message>` or `::warning ...`
+  (`%`, CR and LF escaped as GitHub requires). GitHub shows them on the run page.
+  Outside Actions nothing extra is printed.
+- **Job summary** (`summary.mjs`): `node scripts/agensi-pack/summary.mjs [outDir]`
+  prints markdown from `manifest.json` and each `<id>/report.json`: a table
+  (package, version, status, errors, warnings) and a bullet list of findings
+  (level, rule, file, message). Missing files are tolerated. The workflow appends
+  it to `$GITHUB_STEP_SUMMARY` in an `if: always()` step, so it also runs when the
+  build failed.
+
 ## Staging
 
 - SKILL.md frontmatter: `name` is forced to the folder name (a warning says when it

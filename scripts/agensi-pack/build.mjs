@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
 import { loadPackagesConfig, loadPrivatePlugins, loadRegistry, validatePackages } from './config.mjs';
+import { annotationLines } from './annotations.mjs';
 import { lintArchive, lintListing, lintSkill } from './lint.mjs';
 import { readTree, stageSkill } from './stage.mjs';
 import { createZip, readZip } from './zip.mjs';
@@ -217,6 +218,8 @@ function main() {
       console.log(`  ${f.level === 'error' ? 'error  ' : 'warning'} [${f.rule}] ${where ? `${where}: ` : ''}${f.message}`);
     }
   }
+  // GitHub Actions workflow commands (no-op outside Actions): surface findings as annotations.
+  for (const r of res.results) for (const line of annotationLines(r.findings)) console.log(line);
   if (res.skipped.length) console.log(`\nSkipped (disabled): ${res.skipped.join(', ')}`);
   console.log(`\nOutput: ${out}`);
   if (!res.ok) process.exit(1);
