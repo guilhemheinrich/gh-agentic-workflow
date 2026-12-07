@@ -20,7 +20,7 @@ the roadmap is that Linear project.
 | Pilot tier | Sonnet, medium effort, `advisor` before fixing the plan and before done; milestone planning goes to an Opus child session, security analysis to Fable |
 | Branch naming | Linear `gitBranchName`, or `tt-NNNN-<slug>` |
 | Target branch | `staging`, PR opened with `ws pr open` |
-| References | `Linear: [TT-NNNN](<issue url>)` in the PR description, the URL taken from the issue's `url` field (`get_issue`): a bare `TT-NNNN` is not clickable, the Git host does not autolink Linear keys. Every other ticket the description names (merged children, tickets staying out) is a link too. `Refs: TT-NNNN` in every commit, bare: it is a trailer read by tools, not by a reader |
+| References | `Linear: [TT-NNNN](<issue url>)` in the PR description, the URL taken from the issue's `url` field (`get_issue`): a bare `TT-NNNN` is not clickable, the Git host does not autolink Linear keys (safety net: [`git-host-autolinks.md`](../../linear-tracker/references/git-host-autolinks.md)). Every other ticket the description names (merged children, tickets staying out) is a link too. `Refs: TT-NNNN` in every commit, bare: it is a trailer read by tools, not by a reader |
 | Repository constraints | Docker-only execution, repo CLAUDE.md and hooks, `specs/NNN-<slug>/brief.md` with `Scope: OUT` before the code; the `ws` dev stack stays up |
 | Review gate | chosen for this project because the tooling was in place: 2–3 non-Anthropic models picked from the OpenRouter coding ranking, via `cursor-adversarial-review` (fallback `openrouter-adversarial-review`), then the host reviewer `acme-reviewer` |
 | Git-host news | `pr-watch`: `prw subscribe` on push, `prw wait` in the background; `prw subscribe --commit` for a direct push to `staging` |

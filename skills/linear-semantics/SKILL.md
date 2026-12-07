@@ -96,7 +96,8 @@ pipeline in the tracker); detail in
 The pilot session applies it ([`pilot-session`](../pilot-session/SKILL.md)).
 The integration PR's description names its ticket and each merged sub-issue as
 a link, `[TT-NNNN](<issue url>)` with the issue's `url`, never a bare key: the
-Git host does not autolink Linear identifiers.
+Git host does not autolink Linear identifiers (per-repository autolink setup:
+[`linear-tracker/references/git-host-autolinks.md`](../linear-tracker/references/git-host-autolinks.md)).
 
 ## Changing the vocabulary
 
