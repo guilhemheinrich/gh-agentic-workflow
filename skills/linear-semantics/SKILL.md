@@ -94,6 +94,9 @@ simple feature is one leaf straight into `staging`. This is agent guidance,
 pipeline in the tracker); detail in
 [`references/ticket-types.md`](references/ticket-types.md#delivery-branches-and-when-a-dev-ticket-is-done).
 The pilot session applies it ([`pilot-session`](../pilot-session/SKILL.md)).
+The integration PR's description names its ticket and each merged sub-issue as
+a link, `[TT-NNNN](<issue url>)` with the issue's `url`, never a bare key: the
+Git host does not autolink Linear identifiers.
 
 ## Changing the vocabulary
 
