@@ -32,9 +32,9 @@
 /* Delivery colours. Stages come from the delivery model; the colour follows the depth from the LAST
    stage (d0, the most delivered, green), whatever the stages are called. Then code merged outside every
    stage branch, then code not merged yet (PR open). */
-:root { --d-0: #1b7f37; --d-1: #2b8a9e; --d-2: #3b82d9; --d-merged: #8793b8; --d-open: #9c6ade; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --d-0: #69db7c; --d-1: #4cc3d9; --d-2: #74a7ff; --d-merged: #a3adcf; --d-open: #c4a2f5; } }
-:root[data-theme="dark"] { --d-0: #69db7c; --d-1: #4cc3d9; --d-2: #74a7ff; --d-merged: #a3adcf; --d-open: #c4a2f5; }
+:root { --d-0: #1b7f37; --d-1: #2b8a9e; --d-2: #3b82d9; --d-3: #5f3dc4; --d-merged: #8793b8; --d-open: #c2255c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --d-0: #69db7c; --d-1: #4cc3d9; --d-2: #74a7ff; --d-3: #9775fa; --d-merged: #a3adcf; --d-open: #f783ac; } }
+:root[data-theme="dark"] { --d-0: #69db7c; --d-1: #4cc3d9; --d-2: #74a7ff; --d-3: #9775fa; --d-merged: #a3adcf; --d-open: #f783ac; }
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--fg);
@@ -129,7 +129,7 @@ td.id { white-space: nowrap; }
 .ov-bar span { display: block; height: 100%; }
 .ov-note { grid-column: 2; color: var(--muted); font-size: 12px; }
 @media (max-width: 600px) { .ov-row { grid-template-columns: 1fr; } .ov-note { grid-column: 1; } }
-.c-d0 { background: var(--d-0); } .c-d1 { background: var(--d-1); } .c-d2 { background: var(--d-2); }
+.c-d0 { background: var(--d-0); } .c-d1 { background: var(--d-1); } .c-d2 { background: var(--d-2); } .c-d3 { background: var(--d-3); }
 .c-merged { background: var(--d-merged); } .c-open { background: var(--d-open); }
 .c-done { background: var(--s-done); opacity: .55; } .c-started { background: var(--s-started); } .c-todo { background: var(--s-todo); }
 .chart { width: 100%; height: auto; display: block; }
@@ -237,7 +237,7 @@ td.id { white-space: nowrap; }
   // Colour class of a level: stages by depth from the last one, then merged/open.
   function lvClass(level) {
     var i = STAGE_IDS.indexOf(level);
-    return i >= 0 ? 'c-d' + Math.min(2, STAGES.length - 1 - i) : 'c-' + level;
+    return i >= 0 ? 'c-d' + Math.min(3, STAGES.length - 1 - i) : 'c-' + level;
   }
   FILTERS.push({ key: 'deliv', title: 'Livraison', host: 'dd-deliv', hidden: function () { return !DEL.resolved; },
     of: function (n) { return [n.delivery ? (DEL.labels[n.delivery.level] || n.delivery.level) : 'Inconnue']; } });

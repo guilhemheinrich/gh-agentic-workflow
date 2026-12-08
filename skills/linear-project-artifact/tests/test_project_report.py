@@ -117,7 +117,7 @@ class DeliveryTest(unittest.TestCase):
     def test_pr_url_parsing_and_env_mapping(self):
         self.assertEqual(delivery.parse_pr_url(pr(12) + "/diff"), ("ws", "repo", 12))
         self.assertIsNone(delivery.parse_pr_url("https://github.com/a/b/pull/1"))
-        stages = project_report.parse_envs(["prod=release", "staging=stg"])["stages"]
+        stages = project_report.parse_envs(["staging=stg", "prod=release"])["stages"]
         self.assertEqual([(s["id"], s["branches"]) for s in stages], [("staging", ["stg"]), ("prod", ["release"])])
 
     def test_single_branch_model_only_asks_merged_into_main(self):
@@ -134,6 +134,13 @@ class DeliveryTest(unittest.TestCase):
         no_tag = FakeBitbucket()
         no_tag.TAGS = {}
         self.assertEqual(delivery.ticket_delivery([pr(3)], no_tag, model)["level"], "staging")  # on main, never tagged
+
+    def test_env_flags_take_free_names_branches_and_tags(self):
+        model = delivery.normalize_model(project_report.parse_envs(["develop=develop", "staging=main", "prod=main,release@v*"]))
+        self.assertEqual([(s["id"], s["branches"], s.get("tag")) for s in model["stages"]],
+                         [("develop", ["develop"], None), ("staging", ["main"], None), ("prod", ["main", "release"], "v*")])
+        with self.assertRaises(SystemExit):
+            project_report.parse_envs(["prod"])
 
     def test_model_validation_lists_every_problem(self):
         with self.assertRaises(ValueError) as ctx:

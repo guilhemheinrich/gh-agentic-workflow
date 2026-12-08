@@ -113,14 +113,23 @@ def write(path, text):
 
 
 def parse_envs(items):
-    """--env LEVEL=BRANCH shorthand (staging=<branch>, prod=<branch>) -> a two-stage delivery model."""
-    stages = {}
+    """--env NAME=BRANCH[,BRANCH][@TAGGLOB], repeatable, lowest stage first -> a delivery model.
+
+    NAME is free (develop, staging, prod, published...). Examples:
+        --env develop=develop --env staging=main --env 'prod=main@v*'
+    """
+    stages = []
     for item in items:
-        level, _, branch = item.partition("=")
-        if level not in ("staging", "prod") or not branch:
-            raise SystemExit("error: --env expects staging=<branch> or prod=<branch>, got %r" % item)
-        stages[level] = {"id": level, "label": "En " + level, "branches": [branch]}
-    return {"stages": [stages[k] for k in ("staging", "prod") if k in stages]}
+        name, _, rule = item.partition("=")
+        branches, _, tag = rule.partition("@")
+        branches = [b for b in branches.split(",") if b]
+        if not name or not branches:
+            raise SystemExit("error: --env expects NAME=BRANCH[,BRANCH][@TAGGLOB], got %r" % item)
+        stage = {"id": name, "label": "En " + name, "branches": branches}
+        if tag:
+            stage["tag"] = tag
+        stages.append(stage)
+    return {"stages": stages}
 
 
 def load_model(args):
@@ -274,7 +283,7 @@ def main(argv=None):
     c.add_argument("--from-json", metavar="FILE", help="normalized data instead of the API (tests, demos)")
     c.add_argument("--out", default="linear-report")
     c.add_argument("--delivery-model", metavar="FILE", help="delivery model JSON (or an object with a `delivery` key, e.g. .linear.json)")
-    c.add_argument("--env", action="append", metavar="LEVEL=BRANCH", help="shorthand for a two-stage model: staging=<branch> prod=<branch>")
+    c.add_argument("--env", action="append", metavar="LEVEL=BRANCH", help="one stage, lowest first, free name: NAME=BRANCH[,BRANCH][@TAGGLOB]; repeatable")
     c.add_argument("--no-bitbucket", action="store_true", help="skip the delivery lookup")
     c.add_argument("--bitbucket-creds", metavar="FILE", help="KEY=VALUE file with BB_EMAIL and BB_TOKEN (default ~/.config/modelo-workspace/bitbucket)")
     c.add_argument("--extras-json", metavar="FILE", help="attachments and timestamps instead of the Linear API (tests)")

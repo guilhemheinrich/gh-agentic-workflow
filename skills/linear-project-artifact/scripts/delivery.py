@@ -14,14 +14,14 @@ What "delivered" means is a DELIVERY MODEL, declared by the project, never guess
     {"format": "delivery-model/1",
      "code_types": ["Technical task", "Feature", "Bug"],      # ticket types that produce code
      "untyped": "code",                                       # a ticket with no type: "code" | "other"
-     "stages": [                                              # ascending, 1 to 3
+     "stages": [                                              # ascending, 1 to 4
        {"id": "staging", "label": "En staging", "branches": ["develop", "main"]},
        {"id": "prod",    "label": "En prod",    "branches": ["main"], "tag": "v*"}]}
 
 A stage is reached when the PR's merge commit is contained in ANY of its `branches` and, when a
 `tag` glob is given, in the latest tag matching it (tags are assumed to move forward on one
 branch, so the latest tag is the only one to test). A project with a single branch declares a
-single stage; nothing else is shown. Around the stages, three fixed levels: no PR, PR open (code
+single stage; nothing else is shown. Stage ids are free names (develop, staging, prod, published...), 1 to 4 of them. Around the stages, three fixed levels: no PR, PR open (code
 not merged yet) and merged outside every stage branch (a feature or release branch).
 
 A ticket's level is the LOWEST level over its live pull requests (conservative: a ticket with
@@ -43,7 +43,7 @@ MODEL_FORMAT = "delivery-model/1"
 BASE_LEVELS = ("none", "open", "merged")                  # below every stage, lowest first
 BASE_LABELS = {"none": "Sans PR", "open": "PR ouverte (code pas mergé)", "merged": "Mergé hors branches de déploiement"}
 CODE_TYPES = ("Technical task", "Feature", "Bug", "Improvement")   # a Question or a Proof never merges code
-MAX_STAGES = 3
+MAX_STAGES = 4
 STAGE_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")
 
 

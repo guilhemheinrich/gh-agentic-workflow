@@ -63,7 +63,7 @@ key on a command line or in a chat.
 # 1. facts: one read of the project -> graph.json, report.json, extras.json (and project.svg, for you)
 #    Bitbucket credentials (BB_EMAIL, BB_TOKEN) are read from the mounted file; without them the
 #    delivery column is simply absent from the page. The delivery model (what "staging" and "prod"
-#    mean here) comes from --delivery-model FILE, --env staging=<branch> --env prod=<branch>, or the
+#    mean here) comes from --delivery-model FILE, --env NAME=BRANCH[@TAG], or the
 #    `delivery` key of ./.linear.json; see "Delivery" below. Default: one stage, merged into main.
 docker run --rm -v "$PWD":/work -v "$HOME/.config/linear":/root/.config/linear:ro \
   -v "$HOME/.config/modelo-workspace/bitbucket":/root/.config/modelo-workspace/bitbucket:ro \
@@ -100,7 +100,7 @@ project declares and the page carries. Nothing about `staging` or `main` is buil
 }
 ```
 
-- **`stages`** (1 to 3, lowest first): a stage is reached when the PR's merge commit is contained
+- **`stages`** (1 to 4, lowest first, `id` is a free name: `develop`, `staging`, `prod`, `published`…): a stage is reached when the PR's merge commit is contained
   in **any** of its `branches` and, when a `tag` glob is given, in the **latest** tag matching it.
   The highest stage reached wins. The latest tag is the only one tested because tags are assumed
   to move forward on one branch; say so if a project releases from several lines.
@@ -120,15 +120,15 @@ Three real shapes, from the sentences users gave:
 | `develop` and `main` deploy staging by CI, prod = a tag on `main` | the two stages above |
 | Library published by tag | one stage `{"id": "published", "label": "Publié", "branches": ["main"], "tag": "v*"}` |
 
-**Where it is declared** (first hit wins): `--delivery-model FILE`, then `--env staging=<b> prod=<b>`
-(a two-stage shorthand), then the `delivery` key of `./.linear.json`, then the default. It is
+**Where it is declared** (first hit wins): `--delivery-model FILE`, then `--env NAME=BRANCH[,BRANCH][@TAGGLOB]`
+(repeatable, lowest stage first, free names; e.g. `--env develop=develop --env staging=main --env 'prod=main@v*'`), then the `delivery` key of `./.linear.json`, then the default. It is
 written into `extras.json`, then into the page twice: in `payload.delivery.model` and in
 `<script type="application/json" id="delivery-model">`. **A refresh with no config reads it back
 from the published page** (that script tag) and passes it as `--delivery-model`, so a model is
 declared once. The page also prints the rule in plain words under the overview.
 
 Colours follow the depth from the **last** stage whatever it is called: last stage green, the one
-before cyan, then blue; then slate for merged elsewhere and violet for PR open. Not-delivered
+before cyan, then blue, then indigo; slate for merged elsewhere and raspberry for PR open. Not-delivered
 buckets (done without code, in progress, to do) keep Linear's colours.
 
 `collect` lists the Bitbucket pull requests Linear attached to each ticket, then asks Bitbucket
