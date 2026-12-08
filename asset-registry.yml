@@ -1246,6 +1246,26 @@ assets:
           - ${CLAUDE_PLUGIN_ROOT}/skills/linear-atlas/mcp/lw_mcp.py
     category: workflows-and-processes
     plugin: agent-sessions
+  - path: skills/joplin-second-brain/
+    type: skill
+    tags:
+      - mcp
+      - process
+      - workflow
+    description: >-
+      Run a Joplin second brain through the Joplin MCP tools, in two modes that share one config note. Mode 1 keeps a
+      lightweight PARA-style notebook tree, closed tag namespaces and native to-dos for dated actions. Mode 2 mocks
+      Linear for small IT projects inside Joplin: one flat notebook per project, tickets as native to-dos titled
+      `KEY-n`, the six Linear ticket types, complexity 1-5 with a forced split above 3, milestone = feature, a Proof per
+      environment blocked by every dev ticket, links for blocks / blocked-by, and `pm/*` tags for state, type, priority
+      and milestone because Joplin search only filters on notebook, tag, type, completion, due date, title and text.
+      Built around what the MCP cannot do (no due date, no is_todo toggle, no notebook move) and what search cannot do
+      (punctuation ignored, 100 results at most). Use when creating or triaging notes or to-dos in Joplin, reading the
+      `second-brain config` note, opening a ticket or project in Joplin instead of Linear, changing a ticket state,
+      listing what is blocked or due, or auditing tag and state drift. Triggers on "Joplin", "second brain", "second
+      cerveau", "ticket Joplin", "projet dans Joplin", "pm/state", "second-brain config", "joplin-second-brain".
+    category: workflows-and-processes
+    plugin: agent-sessions
   - path: skills/linear-semantics/
     type: skill
     tags:
