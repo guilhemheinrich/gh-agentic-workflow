@@ -74,6 +74,11 @@ li { margin: 4px 0; }
 
 /* Dropdown filters */
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar input[type="search"] {
+  font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 12px; min-width: 200px; flex: 1 1 200px; max-width: 320px;
+}
+.toolbar input[type="search"]:focus-visible { border-color: var(--accent); }
 .toolbar .count { margin-left: auto; color: var(--muted); font-size: 12px; }
 details.dd { position: relative; }
 details.dd > summary {
@@ -172,6 +177,7 @@ td.id { white-space: nowrap; }
     <div class="tabs" id="tabs" role="tablist" aria-label="Jalons"></div>
     <div class="panel">
       <div class="toolbar" id="toolbar">
+        <input type="search" id="q" placeholder="Rechercher (texte exact) dans ce jalon" aria-label="Rechercher dans les tickets affichés" autocomplete="off">
         <span id="dd-status"></span><span id="dd-type"></span><span id="dd-label"></span><span id="dd-deliv"></span>
         <span class="count" id="count"></span>
       </div>
@@ -323,6 +329,15 @@ td.id { white-space: nowrap; }
     document.getElementById('cr-body').innerHTML = h.join('');
   }
 
+  // Strict search: the typed text must appear as-is (case-insensitive substring, no fuzzy matching)
+  // somewhere in the ticket's text. Scope = the selected tab: every milestone on "Tous les jalons".
+  var query = '';
+  function haystack(n) {
+    var parts = [n.id, n.title, n.assignee];
+    ((n.delivery && n.delivery.prs) || []).forEach(function (p) { parts.push('#' + p.id, p.repo); });
+    return parts.filter(Boolean).join('\n').toLowerCase();
+  }
+  function matches(n) { return !query || haystack(n).indexOf(query) >= 0; }
   function inTab(n, tab) { return tab === ALL || (n.milestone || NO_MS) === tab; }
   function passes(n) {
     return FILTERS.every(function (f) {
@@ -365,11 +380,12 @@ td.id { white-space: nowrap; }
 
   function renderPanel() {
     var tabRows = rows.filter(function (r) { return inTab(r, state.tab); });
-    var shown = tabRows.filter(passes).sort(function (a, b) {
+    var shown = tabRows.filter(passes).filter(matches).sort(function (a, b) {
       return (ORDER[a.state] - ORDER[b.state]) || a.id.localeCompare(b.id, undefined, { numeric: true });
     });
     var all = state.tab === ALL;
     document.getElementById('ms-name').textContent = all ? 'Tous les jalons' : state.tab;
+    document.getElementById('q').placeholder = all ? 'Rechercher (texte exact) dans tous les jalons' : 'Rechercher (texte exact) dans ce jalon';
     var note = all ? '' : ((N.milestones || {})[state.tab] || '');
     var noteEl = document.getElementById('ms-note');
     noteEl.textContent = note; noteEl.hidden = !note;
@@ -387,7 +403,7 @@ td.id { white-space: nowrap; }
     document.getElementById('rows').innerHTML = shown.map(function (n) {
       return '<tr><td class="id">' + link(n.id) + '</td><td>' + esc(n.title) + '</td><td><span class="dot ' + esc(n.state) + '"></span>'
         + esc(n.state_name || '') + '</td><td>' + esc(n.type || '—') + '</td><td>' + esc(n.assignee || '—') + '</td>' + (DEL.resolved ? '<td>' + deliveryCell(n) + '</td>' : '') + '</tr>';
-    }).join('') || '<tr><td colspan="6" class="muted">Aucun ticket pour ces filtres.</td></tr>';
+    }).join('') || '<tr><td colspan="6" class="muted">Aucun ticket pour ces filtres' + (query ? ' et cette recherche' : '') + '.</td></tr>';
     document.getElementById('count').textContent = shown.length + ' ticket(s) affiché(s) sur ' + tabRows.length;
   }
 
@@ -428,6 +444,9 @@ td.id { white-space: nowrap; }
       if (!el.checked && i < 0) off.push(v);
     } else return;
     save(); renderFilters(); renderPanel();
+  });
+  document.getElementById('q').addEventListener('input', function (e) {
+    query = e.target.value.trim().toLowerCase(); renderPanel();
   });
   document.addEventListener('click', function (e) {   // a click outside closes the open dropdown
     document.querySelectorAll('details.dd[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });

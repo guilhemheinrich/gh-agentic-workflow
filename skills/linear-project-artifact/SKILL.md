@@ -37,7 +37,7 @@ milestone means is [`linear-semantics`](../linear-semantics/SKILL.md).
 | Compte-rendu | `narrative.json`, written by the agent | status pill (`on_track`, `at_risk`, `blocked`), one-sentence verdict, summary, blocking points with the next action, risks, next steps |
 | Aperçu par jalon | `extras.json` (Bitbucket) + Linear state | one stacked bar per milestone: prod / staging / merged elsewhere / done without code / in progress / to do (canceled excluded); a click selects the milestone tab |
 | Activité du projet | `extras.json` | cumulative scope / started / done per day, rebuilt from the issues' created, started and completed dates (Linear's own project graph has no API) |
-| Avancement par jalon | `graph.json`, `report.json` | **one central card**: tabs (one per milestone in Linear's order, plus "Tous les jalons"), then dropdown filters, then for the selected tab its sentence from `narrative.milestones`, a progress bar, counts (done, in progress, to do, canceled) and the ticket table |
+| Avancement par jalon | `graph.json`, `report.json` | **one central card**: tabs (one per milestone in Linear's order, plus "Tous les jalons"), then a strict search box (case-insensitive substring over id, title, assignee and PR number/repo only: status, type, label and delivery already have their own filters; scoped to the selected tab, so every milestone on "Tous les jalons") and dropdown filters, then for the selected tab its sentence from `narrative.milestones`, a progress bar, counts (done, in progress, to do, canceled) and the ticket table |
 
 The header carries two dates that mean different things: **"Analyse du …"** is when the prose
 (compte-rendu and milestone sentences, the LLM's judgment) was generated, stamped by `build`;
