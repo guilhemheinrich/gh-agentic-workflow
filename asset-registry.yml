@@ -1562,6 +1562,35 @@ assets:
           - ${CLAUDE_PLUGIN_ROOT}/skills/pr-watch/mcp/prw_mcp.py
     category: devx-and-agentic
     plugin: agent-sessions
+  - path: skills/report-daily/
+    type: skill
+    tags:
+      - linear
+      - mcp
+      - process
+      - workflow
+    description: >-
+      Guilhem's daily report: what happened the day before (meetings, merged PRs, Linear tickets, what reached recette
+      and production), written as a local report AND published as an individual row of the Notion database "Daily Tiger"
+      in the fixed template. Use when the scheduled routine "daily-veille-travail" runs, or when asked for "le daily",
+      "report daily", "publie ma daily dans Notion". Tuesday to Sunday only; Monday is covered by report-hebdo.
+    category: domain-specific
+    plugin: modelo-internal
+  - path: skills/report-hebdo/
+    type: skill
+    tags:
+      - linear
+      - mcp
+      - process
+      - workflow
+    description: >-
+      Guilhem's weekly report: what happened during the past week (meetings, merged PRs, Linear tickets, what reached
+      recette and production, milestone and blocker diff, Roadmap Tiger alignment), written as a local report AND
+      published as an individual row of the Notion database "Daily Tiger" in the fixed template. Use when the scheduled
+      routine "bilan-hebdo-travail" runs on Monday, or when asked for "l'hebdo", "report hebdo", "publie mon hebdo dans
+      Notion".
+    category: domain-specific
+    plugin: modelo-internal
   - path: skills/semantic-release-js-ts-pipeline/
     type: skill
     tags:
