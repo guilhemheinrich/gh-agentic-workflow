@@ -74,7 +74,13 @@ class FakeBitbucket:
     """PR 1 merged into develop only, PR 2 in staging, PR 3 in main (so staging too), PR 4 open, PR 5 declined."""
     PRS = {1: ("MERGED", "aaa111aaa111"), 2: ("MERGED", "bbb222bbb222"), 3: ("MERGED", "ccc333ccc333"),
            4: ("OPEN", None), 5: ("DECLINED", None)}
-    IN = {"staging": {"bbb222bbb222", "ccc333ccc333"}, "main": {"ccc333ccc333"}}
+    IN = {"staging": {"bbb222bbb222", "ccc333ccc333"}, "main": {"ccc333ccc333"},
+          "develop": {"aaa111aaa111", "bbb222bbb222", "ccc333ccc333"},
+          "TAG-v2": {"ccc333ccc333"}}                       # commits contained in the latest v* tag
+    TAGS = {"v*": "TAG-v2"}
+
+    def latest_tag(self, ws, repo, pattern):
+        return self.TAGS.get(pattern)
 
     def pull_request(self, ws, repo, number):
         state, commit = self.PRS[number]
@@ -90,7 +96,11 @@ def pr(n):
 
 class DeliveryTest(unittest.TestCase):
     def levels(self, numbers):
-        return delivery.ticket_delivery([pr(n) for n in numbers], FakeBitbucket(), delivery.DEFAULT_ENVS)
+        return delivery.ticket_delivery([pr(n) for n in numbers], FakeBitbucket(), self.model())
+
+    @staticmethod
+    def model():
+        return delivery.normalize_model(project_report.parse_envs(["staging=staging", "prod=main"]))
 
     def test_level_follows_the_branches_that_contain_the_merge_commit(self):
         self.assertEqual(self.levels([1])["level"], "merged")
@@ -107,7 +117,38 @@ class DeliveryTest(unittest.TestCase):
     def test_pr_url_parsing_and_env_mapping(self):
         self.assertEqual(delivery.parse_pr_url(pr(12) + "/diff"), ("ws", "repo", 12))
         self.assertIsNone(delivery.parse_pr_url("https://github.com/a/b/pull/1"))
-        self.assertEqual(project_report.parse_envs(["prod=release", "staging=stg"]), (("staging", "stg"), ("prod", "release")))
+        stages = project_report.parse_envs(["prod=release", "staging=stg"])["stages"]
+        self.assertEqual([(s["id"], s["branches"]) for s in stages], [("staging", ["stg"]), ("prod", ["release"])])
+
+    def test_single_branch_model_only_asks_merged_into_main(self):
+        model = delivery.default_model()
+        one = lambda n: delivery.ticket_delivery([pr(n)], FakeBitbucket(), model)["level"]
+        self.assertEqual([one(1), one(2), one(3), one(4)], ["merged", "merged", "main", "open"])
+
+    def test_develop_main_and_prod_tag_model(self):
+        model = delivery.normalize_model({"stages": [
+            {"id": "staging", "label": "En staging", "branches": ["develop", "main"]},
+            {"id": "prod", "label": "En prod", "branches": ["main"], "tag": "v*"}]})
+        one = lambda n: delivery.ticket_delivery([pr(n)], FakeBitbucket(), model)["level"]
+        self.assertEqual([one(1), one(2), one(3)], ["staging", "staging", "prod"])   # PR 3 is on main AND under the v* tag
+        no_tag = FakeBitbucket()
+        no_tag.TAGS = {}
+        self.assertEqual(delivery.ticket_delivery([pr(3)], no_tag, model)["level"], "staging")  # on main, never tagged
+
+    def test_model_validation_lists_every_problem(self):
+        with self.assertRaises(ValueError) as ctx:
+            delivery.normalize_model({"untyped": "maybe", "stages": [{"id": "open", "label": "", "branches": []}]})
+        text = str(ctx.exception)
+        for needle in ("untyped", ".id", ".label", ".branches"):
+            self.assertIn(needle, text)
+        self.assertEqual(delivery.normalize_model(None)["stages"][0]["id"], "main")
+
+    def test_model_is_read_from_a_linear_json_delivery_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / ".linear.json"
+            f.write_text(json.dumps({"team": "TT", "delivery": {"stages": [{"id": "live", "label": "Live", "branches": ["trunk"]}]}}), encoding="utf-8")
+            args = project_report.argparse.Namespace(delivery_model=str(f), env=None)
+            self.assertEqual(project_report.load_model(args)["stages"][0]["branches"], ["trunk"])
 
     def test_activity_is_a_cumulative_step_series(self):
         extras = {"A-1": {"created": "2026-01-01T10:00", "started": "2026-01-02T10:00", "completed": "2026-01-03T10:00"},
@@ -136,6 +177,8 @@ class DeliveryTest(unittest.TestCase):
             self.assertEqual(payload["nodes"]["MS-1"]["delivery"]["level"], "staging")
             self.assertEqual(payload["nodes"]["MS-2"]["delivery"]["level"], "none")
             self.assertTrue(payload["delivery"]["resolved"])
+            self.assertEqual(payload["delivery"]["model"]["stages"][0]["id"], "main")   # default model, embedded
+            self.assertIn('id="delivery-model"', html)
             self.assertEqual(payload["activity"][0]["d"], "2026-01-01")
 
 

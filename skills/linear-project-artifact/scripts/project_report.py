@@ -113,16 +113,37 @@ def write(path, text):
 
 
 def parse_envs(items):
-    """--env LEVEL=BRANCH (repeatable, ascending); default staging=staging prod=main."""
-    if not items:
-        return delivery.DEFAULT_ENVS
-    out = []
+    """--env LEVEL=BRANCH shorthand (staging=<branch>, prod=<branch>) -> a two-stage delivery model."""
+    stages = {}
     for item in items:
         level, _, branch = item.partition("=")
         if level not in ("staging", "prod") or not branch:
             raise SystemExit("error: --env expects staging=<branch> or prod=<branch>, got %r" % item)
-        out.append((level, branch))
-    return tuple(sorted(out, key=lambda e: delivery.LEVELS.index(e[0])))
+        stages[level] = {"id": level, "label": "En " + level, "branches": [branch]}
+    return {"stages": [stages[k] for k in ("staging", "prod") if k in stages]}
+
+
+def load_model(args):
+    """The delivery model, by precedence: --delivery-model FILE, --env, `delivery` in ./.linear.json, the default.
+
+    A file given to --delivery-model may be the model itself or a JSON object holding it under `delivery`
+    (so the repository's .linear.json works as is, and so does the model read back from a published page).
+    """
+    raw, where = None, "default"
+    if args.delivery_model:
+        raw, where = json.loads(Path(args.delivery_model).read_text(encoding="utf-8")), args.delivery_model
+    elif args.env:
+        raw, where = parse_envs(args.env), "--env"
+    elif Path(".linear.json").is_file():
+        raw, where = json.loads(Path(".linear.json").read_text(encoding="utf-8")), ".linear.json"
+    if isinstance(raw, dict) and isinstance(raw.get("delivery"), dict):
+        raw = raw["delivery"]
+    elif where == ".linear.json":
+        raw = None                                  # a .linear.json without a delivery key says nothing
+    try:
+        return delivery.normalize_model(raw)
+    except ValueError as exc:
+        raise SystemExit("error: delivery model (%s) refused:\n  %s" % (where, str(exc).replace("\n", "\n  ")))
 
 
 def collect_extras(args, workspace, data, report):
@@ -133,17 +154,17 @@ def collect_extras(args, workspace, data, report):
         raw = {}
     else:
         raw = delivery.fetch_extras(linear_deps, workspace, linear_deps.parse_project_url(args.project_url)[1])
-    envs = parse_envs(args.env)
+    model = load_model(args)
     creds = None if args.no_bitbucket else delivery.load_credentials(args.bitbucket_creds)
     resolved = bool(raw) and creds is not None
     levels = {}
     if resolved:
-        levels = delivery.resolve(delivery.attachments_of(raw), delivery.Bitbucket(*creds), envs)
+        levels = delivery.resolve(delivery.attachments_of(raw), delivery.Bitbucket(*creds), model)
     elif raw and not args.no_bitbucket:
         print("warning: no Bitbucket credentials (BB_EMAIL, BB_TOKEN); delivery not resolved", file=sys.stderr)
     counts = Counter(l["level"] for l in levels.values())
-    report["delivery"] = {"resolved": resolved, "branches": dict(envs), "by_level": dict(counts)}
-    return {"resolved": resolved, "branches": dict(envs), "delivery": levels,
+    report["delivery"] = {"resolved": resolved, "model": model, "by_level": dict(counts)}
+    return {"resolved": resolved, "model": model, "delivery": levels,
             "activity": delivery.activity(raw), "resolved_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="minutes")}
 
 
@@ -221,21 +242,23 @@ def build(args):
              for n in export["nodes"] if not n["external"]}
     extras_path = out / "extras.json"
     extras = json.loads(extras_path.read_text(encoding="utf-8")) if extras_path.exists() else {}
+    model = delivery.normalize_model(extras.get("model"))
     none = {"level": "none", "partial": False, "prs": []}
     for ident, node in nodes.items():
         node["delivery"] = extras.get("delivery", {}).get(ident, none) if extras.get("resolved") else None
     stamp = datetime.datetime.now().astimezone().isoformat(timespec="minutes")  # when the prose was generated
     payload = {"report": report, "narrative": narrative, "nodes": nodes, "url": export["project"].get("url") or None,
                "narrative_at": stamp,
-               "delivery": {"resolved": bool(extras.get("resolved")), "branches": extras.get("branches", {}),
-                            "labels": delivery.LEVEL_LABELS, "resolved_at": extras.get("resolved_at")},
+               "delivery": {"resolved": bool(extras.get("resolved")), "model": model,
+                            "labels": delivery.labels_of(model), "resolved_at": extras.get("resolved_at")},
                "activity": extras.get("activity", [])}
     blob = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     html = TEMPLATE.read_text(encoding="utf-8")
-    if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__TITLE__", "__LINEAR_SERVER__")):
+    if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__TITLE__", "__LINEAR_SERVER__", "__DELIVERY_MODEL__")):
         raise SystemExit("error: template placeholders missing")
     title = report["project"].replace("&", "&amp;").replace("<", "&lt;")
-    html = html.replace("__TITLE__", title).replace("__PAYLOAD__", blob)
+    model_blob = json.dumps(model, ensure_ascii=False).replace("</", "<\\/")
+    html = html.replace("__TITLE__", title).replace("__PAYLOAD__", blob).replace("__DELIVERY_MODEL__", model_blob)
     html = html.replace("__LINEAR_SERVER__", json.dumps(args.linear_server)[1:-1])
     write(out / "report.html", html)
     print("wrote " + str(out / "report.html"))
@@ -250,7 +273,8 @@ def main(argv=None):
     c.add_argument("project_url", nargs="?")
     c.add_argument("--from-json", metavar="FILE", help="normalized data instead of the API (tests, demos)")
     c.add_argument("--out", default="linear-report")
-    c.add_argument("--env", action="append", metavar="LEVEL=BRANCH", help="staging=staging, prod=main by default; repeatable")
+    c.add_argument("--delivery-model", metavar="FILE", help="delivery model JSON (or an object with a `delivery` key, e.g. .linear.json)")
+    c.add_argument("--env", action="append", metavar="LEVEL=BRANCH", help="shorthand for a two-stage model: staging=<branch> prod=<branch>")
     c.add_argument("--no-bitbucket", action="store_true", help="skip the delivery lookup")
     c.add_argument("--bitbucket-creds", metavar="FILE", help="KEY=VALUE file with BB_EMAIL and BB_TOKEN (default ~/.config/modelo-workspace/bitbucket)")
     c.add_argument("--extras-json", metavar="FILE", help="attachments and timestamps instead of the Linear API (tests)")

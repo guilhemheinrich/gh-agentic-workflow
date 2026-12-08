@@ -9,11 +9,27 @@ Two deterministic facts the page shows next to Linear's own state, never left to
 * activity   cumulative scope / started / done per day, rebuilt from the issues' own timestamps
              (Linear's project graph is not exposed as an image or a stable API).
 
+What "delivered" means is a DELIVERY MODEL, declared by the project, never guessed:
+
+    {"format": "delivery-model/1",
+     "code_types": ["Technical task", "Feature", "Bug"],      # ticket types that produce code
+     "untyped": "code",                                       # a ticket with no type: "code" | "other"
+     "stages": [                                              # ascending, 1 to 3
+       {"id": "staging", "label": "En staging", "branches": ["develop", "main"]},
+       {"id": "prod",    "label": "En prod",    "branches": ["main"], "tag": "v*"}]}
+
+A stage is reached when the PR's merge commit is contained in ANY of its `branches` and, when a
+`tag` glob is given, in the latest tag matching it (tags are assumed to move forward on one
+branch, so the latest tag is the only one to test). A project with a single branch declares a
+single stage; nothing else is shown. Around the stages, three fixed levels: no PR, PR open (code
+not merged yet) and merged outside every stage branch (a feature or release branch).
+
 A ticket's level is the LOWEST level over its live pull requests (conservative: a ticket with
 two PRs is in production only when both are), with `partial` set when they differ.
 """
 import base64
 import datetime
+import fnmatch
 import json
 import os
 import re
@@ -23,10 +39,67 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-LEVELS = ("none", "open", "merged", "staging", "prod")   # lowest to highest
-LEVEL_LABELS = {"none": "Sans PR", "open": "PR ouverte", "merged": "Mergé (hors staging)",
-                "staging": "En staging", "prod": "En prod"}
-DEFAULT_ENVS = (("staging", "staging"), ("prod", "main"))   # (level, branch)
+MODEL_FORMAT = "delivery-model/1"
+BASE_LEVELS = ("none", "open", "merged")                  # below every stage, lowest first
+BASE_LABELS = {"none": "Sans PR", "open": "PR ouverte (code pas mergé)", "merged": "Mergé hors branches de déploiement"}
+CODE_TYPES = ("Technical task", "Feature", "Bug", "Improvement")   # a Question or a Proof never merges code
+MAX_STAGES = 3
+STAGE_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")
+
+
+def default_model():
+    """One deployment branch: the only question is "is it merged into main"."""
+    return {"format": MODEL_FORMAT, "code_types": list(CODE_TYPES), "untyped": "code",
+            "stages": [{"id": "main", "label": "Mergé dans main", "branches": ["main"]}]}
+
+
+def normalize_model(raw):
+    """A complete, valid delivery model from a possibly partial one; ValueError lists every problem."""
+    if raw is None:
+        return default_model()
+    if not isinstance(raw, dict):
+        raise ValueError("the delivery model must be a JSON object")
+    errors, base = [], default_model()
+    code_types = raw.get("code_types", base["code_types"])
+    if not (isinstance(code_types, list) and all(isinstance(t, str) and t for t in code_types)):
+        errors.append("code_types must be a list of ticket type names")
+    untyped = raw.get("untyped", base["untyped"])
+    if untyped not in ("code", "other"):
+        errors.append('untyped must be "code" or "other"')
+    stages = raw.get("stages", base["stages"])
+    if not isinstance(stages, list) or not 1 <= len(stages) <= MAX_STAGES:
+        errors.append("stages must be a list of 1 to %d stages, lowest first" % MAX_STAGES)
+        stages = []
+    seen, clean = set(), []
+    for i, st in enumerate(stages):
+        where = "stages[%d]" % i
+        if not isinstance(st, dict):
+            errors.append("%s must be an object" % where)
+            continue
+        sid, label, branches, tag = st.get("id"), st.get("label"), st.get("branches"), st.get("tag")
+        if not (isinstance(sid, str) and STAGE_ID_RE.match(sid)) or sid in BASE_LEVELS or sid in seen:
+            errors.append("%s.id must be unique, lowercase [a-z0-9_-] and not none/open/merged" % where)
+        seen.add(sid)
+        if not (isinstance(label, str) and label.strip()):
+            errors.append("%s.label is empty" % where)
+        if not (isinstance(branches, list) and branches and all(isinstance(b, str) and b for b in branches)):
+            errors.append("%s.branches must be a non-empty list of branch names" % where)
+        if tag is not None and not (isinstance(tag, str) and tag):
+            errors.append("%s.tag must be a tag glob such as v*" % where)
+        clean.append({k: v for k, v in (("id", sid), ("label", label), ("branches", branches), ("tag", tag)) if v is not None})
+    if errors:
+        raise ValueError("\n".join(errors))
+    return {"format": MODEL_FORMAT, "code_types": code_types, "untyped": untyped, "stages": clean}
+
+
+def levels_of(model):
+    return BASE_LEVELS + tuple(s["id"] for s in model["stages"])
+
+
+def labels_of(model):
+    return dict(BASE_LABELS, **{s["id"]: s["label"] for s in model["stages"]})
+
+
 BITBUCKET_API = "https://api.bitbucket.org/2.0"
 DEFAULT_CREDS = Path.home() / ".config" / "modelo-workspace" / "bitbucket"
 PR_RE = re.compile(r"^https?://bitbucket\.org/([^/]+)/([^/]+)/pull-requests/(\d+)")
@@ -93,14 +166,32 @@ class Bitbucket:
         return self.get("/repositories/%s/%s/pullrequests/%d?fields=state,draft,destination.branch.name,merge_commit.hash"
                         % (ws, repo, number))
 
+    def latest_tag(self, ws, repo, pattern):
+        """Commit hash of the most recent tag whose name matches the glob `pattern`, or None."""
+        data = self.get("/repositories/%s/%s/refs/tags?sort=-target.date&pagelen=100&fields=values.name,values.target.hash"
+                        % (ws, repo))
+        for tag in (data or {}).get("values", []):
+            if fnmatch.fnmatchcase(tag.get("name", ""), pattern):
+                return (tag.get("target") or {}).get("hash")
+        return None
+
     def contains(self, ws, repo, commit, branch):
-        """True when `commit` is an ancestor of (or is) the tip of `branch`."""
+        """True when `commit` is an ancestor of (or is) the tip of `branch` (or a commit hash)."""
         base = self.get("/repositories/%s/%s/merge-base/%s..%s?fields=hash"
                         % (ws, repo, commit, urllib.parse.quote(branch, safe="")))
         return bool(base) and base["hash"].startswith(commit[:12])
 
 
-def pr_level(pr, client, envs):
+def stage_reached(client, ws, repo, commit, stage):
+    if not any(client.contains(ws, repo, commit, b) for b in stage["branches"]):
+        return False
+    if not stage.get("tag"):
+        return True
+    tagged = client.latest_tag(ws, repo, stage["tag"])
+    return bool(tagged) and client.contains(ws, repo, commit, tagged)
+
+
+def pr_level(pr, client, model):
     """The level of one pull request, with what was measured."""
     ws, repo, number = pr
     info = client.pull_request(ws, repo, number)
@@ -117,29 +208,30 @@ def pr_level(pr, client, envs):
     if not commit:
         return dict(entry, level="merged", note="merged without a merge commit; branches not checked")
     level = "merged"
-    for name, branch in envs:                    # ascending: the highest hit wins
-        if client.contains(ws, repo, commit, branch):
-            level = name
+    for stage in model["stages"]:                # ascending: the highest hit wins
+        if stage_reached(client, ws, repo, commit, stage):
+            level = stage["id"]
     return dict(entry, level=level, commit=commit[:12])
 
 
-def ticket_delivery(urls, client, envs):
+def ticket_delivery(urls, client, model):
     prs = [p for p in (parse_pr_url(u) for u in urls) if p]
     seen, found = set(), []
     for p in prs:
         if p not in seen:
             seen.add(p)
-            found.append(pr_level(p, client, envs))
+            found.append(pr_level(p, client, model))
     live = [e["level"] for e in found if e.get("level")]
     if not live:
         return {"level": "none", "partial": False, "prs": found}
-    ranks = [LEVELS.index(l) for l in live]
-    return {"level": LEVELS[min(ranks)], "partial": min(ranks) != max(ranks), "prs": found}
+    order = levels_of(model)
+    ranks = [order.index(l) for l in live]
+    return {"level": order[min(ranks)], "partial": min(ranks) != max(ranks), "prs": found}
 
 
-def resolve(attachments, client, envs=DEFAULT_ENVS):
+def resolve(attachments, client, model):
     """{identifier: delivery} for {identifier: [attachment urls]}."""
-    return {i: ticket_delivery(urls, client, envs) for i, urls in sorted(attachments.items())}
+    return {i: ticket_delivery(urls, client, model) for i, urls in sorted(attachments.items())}
 
 
 def fetch_extras(linear_deps, workspace, slug):

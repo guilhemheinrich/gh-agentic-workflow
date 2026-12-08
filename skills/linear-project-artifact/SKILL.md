@@ -35,7 +35,7 @@ milestone means is [`linear-semantics`](../linear-semantics/SKILL.md).
 | Chapter | Source | What it holds |
 |---|---|---|
 | Compte-rendu | `narrative.json`, written by the agent | status pill (`on_track`, `at_risk`, `blocked`), one-sentence verdict, summary, blocking points with the next action, risks, next steps |
-| Aperçu par jalon | `extras.json` (Bitbucket) + Linear state | one stacked bar per milestone: prod / staging / merged elsewhere / done without code / in progress / to do (canceled excluded); a click selects the milestone tab |
+| Aperçu par jalon | `extras.json` (Bitbucket) + Linear state + delivery model | one stacked bar per milestone over the **code tickets** only: the model's stages (most delivered first) / merged outside the stage branches / PR open / done without code / in progress / to do (canceled excluded; Question, Proof… counted apart); a click selects the milestone tab |
 | Activité du projet | `extras.json` | cumulative scope / started / done per day, rebuilt from the issues' created, started and completed dates (Linear's own project graph has no API) |
 | Avancement par jalon | `graph.json`, `report.json` | **one central card**: tabs (one per milestone in Linear's order, plus "Tous les jalons"), then a strict search box (case-insensitive substring over id, title, assignee and PR number/repo only: status, type, label and delivery already have their own filters; scoped to the selected tab, so every milestone on "Tous les jalons") and dropdown filters, then for the selected tab its sentence from `narrative.milestones`, a progress bar, counts (done, in progress, to do, canceled) and the ticket table |
 
@@ -43,7 +43,7 @@ The header carries two dates that mean different things: **"Analyse du …"** is
 (compte-rendu and milestone sentences, the LLM's judgment) was generated, stamped by `build`;
 the **Live** badge is when the ticket states were last read from Linear. The table has a
 **Livraison** column (badge + PR links, `◐` when a ticket's PRs are not all at the same level)
-and a **Livraison** filter, and the KPIs gain "En staging" / "En prod".
+and a **Livraison** filter, and the KPIs gain one count per stage of the model.
 
 Filters are dropdowns with checkboxes and a "Tout cocher / décocher" box on top, never
 chips and never a separate card: **Statut**, **Type** (the Linear "Type" label group) and
@@ -62,8 +62,9 @@ key on a command line or in a chat.
 ```bash
 # 1. facts: one read of the project -> graph.json, report.json, extras.json (and project.svg, for you)
 #    Bitbucket credentials (BB_EMAIL, BB_TOKEN) are read from the mounted file; without them the
-#    delivery column is simply absent from the page. --env staging=<branch> --env prod=<branch>
-#    override the defaults (staging, main).
+#    delivery column is simply absent from the page. The delivery model (what "staging" and "prod"
+#    mean here) comes from --delivery-model FILE, --env staging=<branch> --env prod=<branch>, or the
+#    `delivery` key of ./.linear.json; see "Delivery" below. Default: one stage, merged into main.
 docker run --rm -v "$PWD":/work -v "$HOME/.config/linear":/root/.config/linear:ro \
   -v "$HOME/.config/modelo-workspace/bitbucket":/root/.config/modelo-workspace/bitbucket:ro \
   -v "$PWD/linear-report":/out -w /work python:3.12-slim \
@@ -82,21 +83,67 @@ Descriptions are **not** fetched: the page is meant to be shared, and descriptio
 sensitive. `collect --from-json FILE` replays a `linear_deps` JSON without the API (tests,
 demos).
 
-## Delivery: staging and prod, measured, never judged
+## Delivery: measured against a declared model, never judged
+
+What "delivered" means differs from one company to the next, so it is a **delivery model** the
+project declares and the page carries. Nothing about `staging` or `main` is built in.
+
+```json
+{
+  "format": "delivery-model/1",
+  "code_types": ["Technical task", "Feature", "Bug"],
+  "untyped": "code",
+  "stages": [
+    {"id": "staging", "label": "En staging", "branches": ["develop", "main"]},
+    {"id": "prod",    "label": "En prod",    "branches": ["main"], "tag": "v*"}
+  ]
+}
+```
+
+- **`stages`** (1 to 3, lowest first): a stage is reached when the PR's merge commit is contained
+  in **any** of its `branches` and, when a `tag` glob is given, in the **latest** tag matching it.
+  The highest stage reached wins. The latest tag is the only one tested because tags are assumed
+  to move forward on one branch; say so if a project releases from several lines.
+- Around the stages, three fixed levels the model does not declare: **no PR**, **PR open** (code not
+  merged yet) and **merged outside every stage branch** (a feature or release branch).
+- **`code_types`**: only these ticket types, plus any ticket that carries a live PR, enter the
+  delivery bar. A Question, Blocker, Research or Proof without a PR never merges code, so it is
+  shown "hors code" and left out of the figures (it still counts in the Linear progress bar).
+  `untyped` says what a ticket with no type is: `"code"` by default. It is a declared default,
+  never an estimate from the title or the text.
+
+Three real shapes, from the sentences users gave:
+
+| Project | Model |
+|---|---|
+| One branch, nothing else | one stage `{"id": "main", "label": "Mergé dans main", "branches": ["main"]}` (the **default** when nothing is declared) |
+| `develop` and `main` deploy staging by CI, prod = a tag on `main` | the two stages above |
+| Library published by tag | one stage `{"id": "published", "label": "Publié", "branches": ["main"], "tag": "v*"}` |
+
+**Where it is declared** (first hit wins): `--delivery-model FILE`, then `--env staging=<b> prod=<b>`
+(a two-stage shorthand), then the `delivery` key of `./.linear.json`, then the default. It is
+written into `extras.json`, then into the page twice: in `payload.delivery.model` and in
+`<script type="application/json" id="delivery-model">`. **A refresh with no config reads it back
+from the published page** (that script tag) and passes it as `--delivery-model`, so a model is
+declared once. The page also prints the rule in plain words under the overview.
+
+Colours follow the depth from the **last** stage whatever it is called: last stage green, the one
+before cyan, then blue; then slate for merged elsewhere and violet for PR open. Not-delivered
+buckets (done without code, in progress, to do) keep Linear's colours.
 
 `collect` lists the Bitbucket pull requests Linear attached to each ticket, then asks Bitbucket
-(read-only REST): is the PR merged, with which commit, and is that commit contained in the staging
-branch / the production branch (`merge-base/<commit>..<branch>` equals the commit). Levels, lowest
-to highest: no PR, PR open, merged elsewhere, in staging, in prod. A ticket's level is its **lowest**
-active PR (declined or superseded PRs are ignored), so it reads "prod" only when all its PRs are.
-A batch PR merged into develop and later carried to staging is found by commit ancestry, not by
-the destination branch of the ticket's own PR. Made-up example: PR 395 merged into `develop` as
-`2244ece`; `merge-base/2244ece..staging` returns another commit, so the ticket stays "mergé".
+(read-only REST) whether each is merged, with which commit, and whether that commit is contained
+in the stage branches (`merge-base/<commit>..<branch>` equals the commit) and the latest tag. A
+ticket's level is its **lowest** active PR (declined or superseded PRs are ignored), so it reads
+"prod" only when all its PRs are. A batch PR merged into `develop` and later carried to `main` is
+found by commit ancestry, not by the destination branch of the ticket's own PR. Made-up example:
+PR 395 merged into `develop` as `2244ece`; with stages `staging = [main]`, `merge-base/2244ece..main`
+returns another commit, so the ticket stays "mergé hors branches de déploiement".
 
 Limits: the answer is as of `collect` time (shown in the page, not live); tickets without an
-attached PR show `—`; the production branch is a convention (`main`), not proof of a deployment, whose
-truth is the Argo sync the `watcher` MCP reads. A live in-browser check is not offered on purpose:
-the Bitbucket MCP has no ancestry call, only commit listings.
+attached PR show `—`; a stage is a branch convention, not proof of a deployment, whose truth is
+the Argo sync the `watcher` MCP reads. A live in-browser check is not offered on purpose: the
+Bitbucket MCP has no ancestry call, only commit listings.
 
 ## The judgment: `narrative.json`
 
