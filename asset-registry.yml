@@ -1593,7 +1593,8 @@ assets:
       Guilhem's daily report: what happened the day before (meetings, merged PRs, Linear tickets, what reached recette
       and production), written as a local report AND published as an individual row of the Notion database "Daily Tiger"
       in the fixed template. Use when the scheduled routine "daily-veille-travail" runs, or when asked for "le daily",
-      "report daily", "publie ma daily dans Notion". Tuesday to Sunday only; Monday is covered by report-hebdo.
+      "report daily", "publie ma daily dans Notion". Tuesday to Friday only; Monday is covered by report-hebdo, and
+      nothing is published on weekends.
     category: domain-specific
     plugin: modelo-internal
   - path: skills/report-hebdo/

@@ -87,12 +87,17 @@ pending arbitrations, blocked tickets with who unblocks, anomalies).
 
 ## 8. Publish
 
-1. **Notion "Daily Tiger" row** (the contract): title `Hebdo Tiger — lundi DD/MM/YYYY (Guilhem)`, Type
-   Tiger `Hebdo individuel`, Contributeur Tiger `guilhem`, Clé Tiger
-   `individuel:hebdo:<YYYY-MM-DD of the Monday>:guilhem`, headline `La semaine dernière, ...; cette
-   semaine, l'enjeu est ...`. Sections of the template; in "Ce que j'ai porté" the line is `Semaine écoulée`
-   instead of `Fait`; "Sujets en suspens" carries the unresolved items of "Suivis". Update the row if its
-   key already exists.
+1. **Notion "Daily Tiger" row** (the contract of `../report-daily/references/notion-template.md`, applied as
+   written): checks first (identity, schema and access, visibility); title `Hebdo Tiger — Guilhem —
+   DD/MM/YYYY` (the Monday of the run), Type Tiger `Hebdo individuel`, Contributeur Tiger `guilhem`, Clé Tiger
+   `individuel:hebdo:<YYYY-MM-DD of the Monday>:guilhem`, headline `La semaine dernière, ...; cette semaine,
+   l'enjeu est ...`. Four sections only: En tête (highlight the week that ended and the priorities of the
+   one that begins), Chantiers (in each: `Semaine écoulée` and `Prochain pas` for the week that begins; recette
+   and production arrivals go into "Preuve", dated, with the image or version observed), Sujets en suspens
+   (the unresolved items of "Suivis"), Sources. Only Guilhem's own share on the page; carry over the open
+   topics of his previous weekly entry; a deployment not verified means the chantier is not `Terminé`.
+   Update the row if its key already exists (collision-free write); preview instead of publishing when a
+   check fails or every useful source is unreadable; then the best-effort HTML copy and artifact.
 2. **Journal Tiger Feedbacks** (`collection://a8452563-3174-47be-8abd-65ce36ac5fc1`): one page,
    `Type` = `registre`, `Poste` = `MacBook-Pro-de-Guilhem.local`, `Chantier` = touched chantiers,
    `Horodatage` = now with `date:Horodatage:is_datetime` = the integer `1` (the string `"1"` makes the
