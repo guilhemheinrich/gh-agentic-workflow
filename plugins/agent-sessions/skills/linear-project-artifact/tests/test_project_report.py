@@ -9,6 +9,7 @@ SKILL = Path(__file__).resolve().parents[1]
 FIXTURE = SKILL.parent / "linear-atlas" / "tests" / "fixtures" / "linear-deps-milestones.json"
 sys.path.insert(0, str(SKILL / "scripts"))
 
+import delivery  # noqa: E402
 import project_report  # noqa: E402
 
 NARRATIVE = {
@@ -54,7 +55,7 @@ class ProjectReportTest(unittest.TestCase):
         self.assertTrue(html.startswith("<!doctype html>"))
         self.assertIn("<title>Staging then production (made up)</title>", html)
         self.assertNotIn("__PAYLOAD__", html)
-        self.assertNotIn("<svg", html)  # the dependency graph is not part of the page
+        self.assertNotIn("<svg xmlns", html)  # no dependency graph (the page draws its own activity chart)
         self.assertNotIn("__LINEAR_SERVER__", html)
         self.assertIn("SERVER = 'Linear'", html)  # live layer targets the connector by name
 
@@ -67,6 +68,75 @@ class ProjectReportTest(unittest.TestCase):
         (self.out / "narrative.json").write_text(json.dumps(bad), encoding="utf-8")
         self.assertEqual(project_report.main(["build", "--out", str(self.out)]), 1)
         self.assertFalse((self.out / "report.html").exists())
+
+
+class FakeBitbucket:
+    """PR 1 merged into develop only, PR 2 in staging, PR 3 in main (so staging too), PR 4 open, PR 5 declined."""
+    PRS = {1: ("MERGED", "aaa111aaa111"), 2: ("MERGED", "bbb222bbb222"), 3: ("MERGED", "ccc333ccc333"),
+           4: ("OPEN", None), 5: ("DECLINED", None)}
+    IN = {"staging": {"bbb222bbb222", "ccc333ccc333"}, "main": {"ccc333ccc333"}}
+
+    def pull_request(self, ws, repo, number):
+        state, commit = self.PRS[number]
+        return {"state": state, "destination": {"branch": {"name": "develop"}}, "merge_commit": {"hash": commit} if commit else None}
+
+    def contains(self, ws, repo, commit, branch):
+        return commit in self.IN.get(branch, ())
+
+
+def pr(n):
+    return "https://bitbucket.org/ws/repo/pull-requests/%d" % n
+
+
+class DeliveryTest(unittest.TestCase):
+    def levels(self, numbers):
+        return delivery.ticket_delivery([pr(n) for n in numbers], FakeBitbucket(), delivery.DEFAULT_ENVS)
+
+    def test_level_follows_the_branches_that_contain_the_merge_commit(self):
+        self.assertEqual(self.levels([1])["level"], "merged")
+        self.assertEqual(self.levels([2])["level"], "staging")
+        self.assertEqual(self.levels([3])["level"], "prod")
+        self.assertEqual(self.levels([4])["level"], "open")
+        self.assertEqual(self.levels([])["level"], "none")
+
+    def test_declined_pr_is_ignored_and_lowest_pr_wins(self):
+        self.assertEqual(self.levels([5])["level"], "none")
+        both = self.levels([3, 2, 5])
+        self.assertEqual((both["level"], both["partial"]), ("staging", True))
+
+    def test_pr_url_parsing_and_env_mapping(self):
+        self.assertEqual(delivery.parse_pr_url(pr(12) + "/diff"), ("ws", "repo", 12))
+        self.assertIsNone(delivery.parse_pr_url("https://github.com/a/b/pull/1"))
+        self.assertEqual(project_report.parse_envs(["prod=release", "staging=stg"]), (("staging", "stg"), ("prod", "release")))
+
+    def test_activity_is_a_cumulative_step_series(self):
+        extras = {"A-1": {"created": "2026-01-01T10:00", "started": "2026-01-02T10:00", "completed": "2026-01-03T10:00"},
+                  "A-2": {"created": "2026-01-02T10:00", "canceled": "2026-01-03T10:00"}}
+        series = delivery.activity(extras, today="2026-01-05")
+        self.assertEqual([(p["d"], p["scope"], p["started"], p["done"]) for p in series],
+                         [("2026-01-01", 1, 0, 0), ("2026-01-02", 2, 1, 0), ("2026-01-03", 1, 1, 1), ("2026-01-05", 1, 1, 1)])
+
+    def test_page_carries_prose_date_delivery_and_activity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            extras = {"MS-1": {"created": "2026-01-01T10:00", "attachments": [pr(2)]}}
+            (out / "extras-in.json").write_text(json.dumps(extras), encoding="utf-8")
+            project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(out), "--no-bitbucket",
+                                 "--extras-json", str(out / "extras-in.json")])
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertFalse(report["delivery"]["resolved"])
+            e = json.loads((out / "extras.json").read_text(encoding="utf-8"))
+            e.update(resolved=True, delivery={"MS-1": self.levels([2])}, resolved_at="2026-01-02T10:00+00:00")
+            (out / "extras.json").write_text(json.dumps(e), encoding="utf-8")
+            (out / "narrative.json").write_text(json.dumps(NARRATIVE), encoding="utf-8")
+            self.assertEqual(project_report.main(["build", "--out", str(out)]), 0)
+            html = (out / "report.html").read_text(encoding="utf-8")
+            payload = json.loads(html.split('id="payload">')[1].split("</script>")[0].replace("<\\/", "</"))
+            self.assertRegex(payload["narrative_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
+            self.assertEqual(payload["nodes"]["MS-1"]["delivery"]["level"], "staging")
+            self.assertEqual(payload["nodes"]["MS-2"]["delivery"]["level"], "none")
+            self.assertTrue(payload["delivery"]["resolved"])
+            self.assertEqual(payload["activity"][0]["d"], "2026-01-01")
 
 
 if __name__ == "__main__":

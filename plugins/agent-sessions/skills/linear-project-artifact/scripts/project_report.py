@@ -32,7 +32,9 @@ SKILL_DIR = Path(__file__).resolve().parents[1]
 LINEAR_ATLAS_SCRIPTS = SKILL_DIR.parent / "linear-atlas" / "scripts"
 TEMPLATE = SKILL_DIR / "templates" / "project-dashboard.html"
 sys.path.insert(0, str(LINEAR_ATLAS_SCRIPTS))  # `python -I` drops the script directory from sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import delivery  # noqa: E402
 import linear_deps  # noqa: E402  (imported after the path is set)
 
 CLOSED_TYPES = ("completed", "canceled", "duplicate")
@@ -110,6 +112,41 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
+def parse_envs(items):
+    """--env LEVEL=BRANCH (repeatable, ascending); default staging=staging prod=main."""
+    if not items:
+        return delivery.DEFAULT_ENVS
+    out = []
+    for item in items:
+        level, _, branch = item.partition("=")
+        if level not in ("staging", "prod") or not branch:
+            raise SystemExit("error: --env expects staging=<branch> or prod=<branch>, got %r" % item)
+        out.append((level, branch))
+    return tuple(sorted(out, key=lambda e: delivery.LEVELS.index(e[0])))
+
+
+def collect_extras(args, workspace, data, report):
+    """Activity curve and delivery level of every ticket; delivery stays unresolved without Bitbucket access."""
+    if args.extras_json:
+        raw = json.loads(Path(args.extras_json).read_text(encoding="utf-8"))
+    elif args.from_json or not args.project_url:
+        raw = {}
+    else:
+        raw = delivery.fetch_extras(linear_deps, workspace, linear_deps.parse_project_url(args.project_url)[1])
+    envs = parse_envs(args.env)
+    creds = None if args.no_bitbucket else delivery.load_credentials(args.bitbucket_creds)
+    resolved = bool(raw) and creds is not None
+    levels = {}
+    if resolved:
+        levels = delivery.resolve(delivery.attachments_of(raw), delivery.Bitbucket(*creds), envs)
+    elif raw and not args.no_bitbucket:
+        print("warning: no Bitbucket credentials (BB_EMAIL, BB_TOKEN); delivery not resolved", file=sys.stderr)
+    counts = Counter(l["level"] for l in levels.values())
+    report["delivery"] = {"resolved": resolved, "branches": dict(envs), "by_level": dict(counts)}
+    return {"resolved": resolved, "branches": dict(envs), "delivery": levels,
+            "activity": delivery.activity(raw), "resolved_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="minutes")}
+
+
 def collect(args):
     out = Path(args.out)
     if args.from_json:
@@ -128,7 +165,9 @@ def collect(args):
     export = linear_deps.build_export(data, url, workspace)
     report = compute(export)
     report["generated"] = datetime.date.today().isoformat()
+    extras = collect_extras(args, workspace, data, report)
     write(out / "project.svg", svg)
+    write(out / "extras.json", json.dumps(extras, indent=1, ensure_ascii=False) + "\n")
     write(out / "graph.json", json.dumps(export, indent=1, ensure_ascii=False) + "\n")
     write(out / "report.json", json.dumps(report, indent=1, ensure_ascii=False) + "\n")
     t = report["totals"]
@@ -180,7 +219,17 @@ def build(args):
                                "state": n.get("state"), "type": n.get("type"), "milestone": n.get("milestone"),
                                "assignee": n.get("assignee"), "labels": filter_labels(n.get("labels"))}
              for n in export["nodes"] if not n["external"]}
-    payload = {"report": report, "narrative": narrative, "nodes": nodes, "url": export["project"].get("url") or None}
+    extras_path = out / "extras.json"
+    extras = json.loads(extras_path.read_text(encoding="utf-8")) if extras_path.exists() else {}
+    none = {"level": "none", "partial": False, "prs": []}
+    for ident, node in nodes.items():
+        node["delivery"] = extras.get("delivery", {}).get(ident, none) if extras.get("resolved") else None
+    stamp = datetime.datetime.now().astimezone().isoformat(timespec="minutes")  # when the prose was generated
+    payload = {"report": report, "narrative": narrative, "nodes": nodes, "url": export["project"].get("url") or None,
+               "narrative_at": stamp,
+               "delivery": {"resolved": bool(extras.get("resolved")), "branches": extras.get("branches", {}),
+                            "labels": delivery.LEVEL_LABELS, "resolved_at": extras.get("resolved_at")},
+               "activity": extras.get("activity", [])}
     blob = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     html = TEMPLATE.read_text(encoding="utf-8")
     if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__TITLE__", "__LINEAR_SERVER__")):
@@ -201,6 +250,10 @@ def main(argv=None):
     c.add_argument("project_url", nargs="?")
     c.add_argument("--from-json", metavar="FILE", help="normalized data instead of the API (tests, demos)")
     c.add_argument("--out", default="linear-report")
+    c.add_argument("--env", action="append", metavar="LEVEL=BRANCH", help="staging=staging, prod=main by default; repeatable")
+    c.add_argument("--no-bitbucket", action="store_true", help="skip the delivery lookup")
+    c.add_argument("--bitbucket-creds", metavar="FILE", help="KEY=VALUE file with BB_EMAIL and BB_TOKEN (default ~/.config/modelo-workspace/bitbucket)")
+    c.add_argument("--extras-json", metavar="FILE", help="attachments and timestamps instead of the Linear API (tests)")
     c.set_defaults(fn=collect)
     b = sub.add_parser("build")
     b.add_argument("--out", default="linear-report")
