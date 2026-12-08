@@ -35,7 +35,15 @@ milestone means is [`linear-semantics`](../linear-semantics/SKILL.md).
 | Chapter | Source | What it holds |
 |---|---|---|
 | Compte-rendu | `narrative.json`, written by the agent | status pill (`on_track`, `at_risk`, `blocked`), one-sentence verdict, summary, blocking points with the next action, risks, next steps |
+| Aperçu par jalon | `extras.json` (Bitbucket) + Linear state | one stacked bar per milestone: prod / staging / merged elsewhere / done without code / in progress / to do (canceled excluded); a click selects the milestone tab |
+| Activité du projet | `extras.json` | cumulative scope / started / done per day, rebuilt from the issues' created, started and completed dates (Linear's own project graph has no API) |
 | Avancement par jalon | `graph.json`, `report.json` | **one central card**: tabs (one per milestone in Linear's order, plus "Tous les jalons"), then dropdown filters, then for the selected tab its sentence from `narrative.milestones`, a progress bar, counts (done, in progress, to do, canceled) and the ticket table |
+
+The header carries two dates that mean different things: **"Analyse du …"** is when the prose
+(compte-rendu and milestone sentences, the LLM's judgment) was generated, stamped by `build`;
+the **Live** badge is when the ticket states were last read from Linear. The table has a
+**Livraison** column (badge + PR links, `◐` when a ticket's PRs are not all at the same level)
+and a **Livraison** filter, and the KPIs gain "En staging" / "En prod".
 
 Filters are dropdowns with checkboxes and a "Tout cocher / décocher" box on top, never
 chips and never a separate card: **Statut**, **Type** (the Linear "Type" label group) and
@@ -52,8 +60,12 @@ then `LINEAR_API_KEY`, then `~/.config/linear/env`; mount the folder read-only, 
 key on a command line or in a chat.
 
 ```bash
-# 1. facts: one read of the project -> graph.json, report.json (and project.svg, for you)
+# 1. facts: one read of the project -> graph.json, report.json, extras.json (and project.svg, for you)
+#    Bitbucket credentials (BB_EMAIL, BB_TOKEN) are read from the mounted file; without them the
+#    delivery column is simply absent from the page. --env staging=<branch> --env prod=<branch>
+#    override the defaults (staging, main).
 docker run --rm -v "$PWD":/work -v "$HOME/.config/linear":/root/.config/linear:ro \
+  -v "$HOME/.config/modelo-workspace/bitbucket":/root/.config/modelo-workspace/bitbucket:ro \
   -v "$PWD/linear-report":/out -w /work python:3.12-slim \
   python -I skills/linear-project-artifact/scripts/project_report.py collect \
   "https://linear.app/<workspace>/project/<name>-<slugId>" --out /out
@@ -69,6 +81,22 @@ Run from the repository root; adjust the script path if the skill is installed e
 Descriptions are **not** fetched: the page is meant to be shared, and descriptions can be
 sensitive. `collect --from-json FILE` replays a `linear_deps` JSON without the API (tests,
 demos).
+
+## Delivery: staging and prod, measured, never judged
+
+`collect` lists the Bitbucket pull requests Linear attached to each ticket, then asks Bitbucket
+(read-only REST): is the PR merged, with which commit, and is that commit contained in the staging
+branch / the production branch (`merge-base/<commit>..<branch>` equals the commit). Levels, lowest
+to highest: no PR, PR open, merged elsewhere, in staging, in prod. A ticket's level is its **lowest**
+active PR (declined or superseded PRs are ignored), so it reads "prod" only when all its PRs are.
+A batch PR merged into develop and later carried to staging is found by commit ancestry, not by
+the destination branch of the ticket's own PR. Made-up example: PR 395 merged into `develop` as
+`2244ece`; `merge-base/2244ece..staging` returns another commit, so the ticket stays "mergé".
+
+Limits: the answer is as of `collect` time (shown in the page, not live); tickets without an
+attached PR show `—`; the production branch is a convention (`main`), not proof of a deployment, whose
+truth is the Argo sync the `watcher` MCP reads. A live in-browser check is not offered on purpose:
+the Bitbucket MCP has no ancestry call, only commit listings.
 
 ## The judgment: `narrative.json`
 
@@ -154,6 +182,8 @@ only when a live, per-reader view is wanted.
 ## Known limits
 
 - Live data needs the viewer's Linear connector; the analysis never refreshes by itself.
+- Delivery and the activity chart are snapshots of the last `collect`; live viewers keep them by
+  ticket id, a ticket new since then shows no delivery.
 - Live new milestones are appended after the snapshot's order; milestone sentences exist only
   for those present at build time.
 - Many long milestone names make the tab strip scroll sideways.

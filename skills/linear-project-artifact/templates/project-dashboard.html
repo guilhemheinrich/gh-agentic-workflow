@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>__TITLE__</title>
+<meta name="claude:search" content="Project tracking page for a Linear project: a written status report, a stacked bar per milestone showing what is in production, in staging, in progress or to do, an activity curve, and a filterable ticket table with delivery status. Also called a project status dashboard or progress report.">
 <style>
 /* Layout: a header, one compte-rendu card, then ONE central card whose tabs are the milestones.
    Inside that card: dropdown filters, then the progress, counts and table of the selected tab.
@@ -28,6 +29,10 @@
   --s-started: #f2c94c; --s-todo: #7c8393; --s-done: #69db7c; --s-off: #565c69;
   color-scheme: dark;
 }
+/* Delivery colours: where the work landed (prod, staging, merged elsewhere). */
+:root { --d-prod: #1b7f37; --d-staging: #2b8a9e; --d-merged: #7a8ff0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --d-prod: #69db7c; --d-staging: #4cc3d9; --d-merged: #8ea6ff; } }
+:root[data-theme="dark"] { --d-prod: #69db7c; --d-staging: #4cc3d9; --d-merged: #8ea6ff; }
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--fg);
@@ -93,8 +98,7 @@ details.dd.active > summary { border-color: var(--accent); color: var(--accent);
 .note { color: var(--muted); }
 .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--s-done); }
-.kpis { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (min-width: 760px) { .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.kpis { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 .kpi { display: block; }
 .kpi b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
 .table-wrap { overflow-x: auto; }
@@ -105,6 +109,27 @@ td.id { white-space: nowrap; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--s-todo); }
 .dot.started { background: var(--s-started); } .dot.completed { background: var(--s-done); }
 .dot.canceled, .dot.duplicate { background: var(--s-off); }
+/* Overview: one stacked bar per milestone */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.legend i, .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.ov { display: grid; gap: 8px; }
+.ov-row { display: grid; grid-template-columns: minmax(110px, 220px) 1fr; gap: 4px 12px; align-items: center; width: 100%;
+  font: inherit; color: inherit; text-align: left; background: transparent; border: 0; padding: 4px 0; cursor: pointer; }
+.ov-row:hover .ov-name { color: var(--accent); }
+.ov-name { overflow-wrap: anywhere; }
+.ov-name small { color: var(--muted); display: block; }
+.ov-bar { display: flex; height: 18px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.ov-bar span { display: block; height: 100%; }
+.ov-note { grid-column: 2; color: var(--muted); font-size: 12px; }
+@media (max-width: 600px) { .ov-row { grid-template-columns: 1fr; } .ov-note { grid-column: 1; } }
+.c-prod { background: var(--d-prod); } .c-staging { background: var(--d-staging); } .c-merged { background: var(--d-merged); }
+.c-done { background: var(--s-done); opacity: .55; } .c-started { background: var(--s-started); } .c-todo { background: var(--s-todo); }
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font-size: 11px; }
+.badge { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; }
+.badge.prod { background: var(--d-prod); } .badge.staging { background: var(--d-staging); } .badge.merged { background: var(--d-merged); }
+.badge.open { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.prs { font-size: 12px; margin-left: 4px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -117,6 +142,7 @@ td.id { white-space: nowrap; }
       <div class="muted" id="pmeta"></div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="pill live-off" id="prose-at" title="Date à laquelle l'analyse rédigée (compte-rendu et phrases par jalon) a été générée">Analyse —</span>
       <span class="pill live-off" id="live" role="status">Instantané</span>
       <button type="button" id="refresh" hidden>Rafraîchir</button>
       <a id="plink" href="#" target="_blank" rel="noopener">Ouvrir le projet dans Linear</a>
@@ -128,12 +154,25 @@ td.id { white-space: nowrap; }
     <div id="cr-body"></div>
   </section>
 
+  <section class="card" aria-labelledby="h-ov">
+    <h2 id="h-ov">Aperçu par jalon</h2>
+    <div class="legend" id="ov-legend"></div>
+    <div class="ov" id="ov"></div>
+    <p class="muted" id="ov-src" style="font-size:12px;margin:10px 0 0"></p>
+  </section>
+
+  <section class="card" aria-labelledby="h-act" id="act-card">
+    <h2 id="h-act">Activité du projet</h2>
+    <div class="legend" id="act-legend"></div>
+    <div id="act"></div>
+  </section>
+
   <section class="card central" aria-labelledby="h-detail">
     <h2 id="h-detail" style="padding:16px 16px 0">Avancement par jalon</h2>
     <div class="tabs" id="tabs" role="tablist" aria-label="Jalons"></div>
     <div class="panel">
       <div class="toolbar" id="toolbar">
-        <span id="dd-status"></span><span id="dd-type"></span><span id="dd-label"></span>
+        <span id="dd-status"></span><span id="dd-type"></span><span id="dd-label"></span><span id="dd-deliv"></span>
         <span class="count" id="count"></span>
       </div>
       <div>
@@ -147,7 +186,7 @@ td.id { white-space: nowrap; }
       <div class="kpis" id="kpis"></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Ticket</th><th>Titre</th><th>Statut</th><th>Type</th><th>Assigné</th></tr></thead>
+          <thead><tr><th>Ticket</th><th>Titre</th><th>Statut</th><th>Type</th><th>Assigné</th><th id="th-deliv">Livraison</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
@@ -171,6 +210,11 @@ td.id { white-space: nowrap; }
     { key: 'type', title: 'Type', host: 'dd-type', of: function (n) { return [n.type || 'Sans type']; } },
     { key: 'label', title: 'Label', host: 'dd-label', of: function (n) { return n.labels.length ? n.labels : ['Sans label']; } }
   ];
+  var DEL = P.delivery || { resolved: false, labels: {} };
+  var LEVEL_ORDER = ['none', 'open', 'merged', 'staging', 'prod'];
+  FILTERS.push({ key: 'deliv', title: 'Livraison', host: 'dd-deliv', hidden: function () { return !DEL.resolved; },
+    of: function (n) { return [n.delivery ? (DEL.labels[n.delivery.level] || n.delivery.level) : 'Inconnue']; } });
+  state.off.deliv = [];
   var rows = [];
   function setNodes(nodes) {
     NODES = nodes;
@@ -203,9 +247,65 @@ td.id { white-space: nowrap; }
   var plink = document.getElementById('plink');
   if (P.url) plink.href = P.url; else plink.hidden = true;
 
+  function proseAt() {
+    var d = new Date(P.narrative_at);
+    return isNaN(d) ? R.generated : d.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+  }
+  document.getElementById('prose-at').textContent = 'Analyse du ' + proseAt();
+
+  // Bucket of a ticket for the overview: delivery facts first (when resolved), else Linear's own state.
+  var BUCKETS = [['prod', 'En prod'], ['staging', 'En staging'], ['merged', 'Mergé (hors staging)'],
+    ['done', 'Terminé, sans code livré'], ['started', 'En cours'], ['todo', 'À faire']];
+  function bucketOf(n) {
+    var lv = n.delivery && n.delivery.level;
+    if (lv === 'prod' || lv === 'staging' || lv === 'merged') return lv;
+    if (n.state === 'completed') return 'done';
+    return n.state === 'started' ? 'started' : 'todo';
+  }
+  function renderOverview() {
+    var used = DEL.resolved ? BUCKETS : BUCKETS.filter(function (b) { return ['prod', 'staging', 'merged'].indexOf(b[0]) < 0; });
+    document.getElementById('ov-legend').innerHTML = used.map(function (b) { return '<span><i class="c-' + b[0] + '"></i>' + b[1] + '</span>'; }).join('');
+    document.getElementById('ov').innerHTML = [ALL].concat(MS).map(function (t) {
+      var list = rows.filter(function (r) { return inTab(r, t) && CLOSED.slice(1).indexOf(r.state) < 0; });
+      if (!list.length) return '';
+      var c = {}; list.forEach(function (r) { var b = bucketOf(r); c[b] = (c[b] || 0) + 1; });
+      var segs = used.map(function (b) {
+        return c[b[0]] ? '<span class="c-' + b[0] + '" style="width:' + (100 * c[b[0]] / list.length) + '%" title="' + b[1] + ' : ' + c[b[0]] + '"></span>' : '';
+      }).join('');
+      var note = used.filter(function (b) { return c[b[0]]; }).map(function (b) { return b[1].toLowerCase() + ' ' + c[b[0]]; }).join(' · ');
+      return '<button type="button" class="ov-row" data-tab="' + esc(t) + '"><span class="ov-name">' + esc(t === ALL ? 'Tous les jalons' : t)
+        + '<small>' + list.length + ' ticket(s) hors annulés</small></span><span class="ov-bar">' + segs + '</span><span class="ov-note">' + esc(note) + '</span></button>';
+    }).join('');
+    document.getElementById('ov-src').textContent = DEL.resolved
+      ? 'Livraison lue dans Bitbucket le ' + new Date(DEL.resolved_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+        + ' : staging = branche « ' + DEL.branches.staging + ' », prod = branche « ' + DEL.branches.prod
+        + ' ». Un ticket est livré quand toutes ses PR actives le sont ; non rafraîchie en live.'
+      : 'Livraison (staging, prod) non résolue dans cet instantané : pas d\'accès Bitbucket au moment de la génération.';
+  }
+  function renderActivity() {
+    var A = P.activity || [], card = document.getElementById('act-card');
+    if (A.length < 2) { card.hidden = true; return; }
+    var W = 720, H = 200, L = 34, B = 22, T = 8, Rr = 8;
+    var t0 = Date.parse(A[0].d), t1 = Date.parse(A[A.length - 1].d) || t0 + 1, max = Math.max.apply(null, A.map(function (a) { return a.scope; })) || 1;
+    var x = function (d) { return L + (W - L - Rr) * (Date.parse(d) - t0) / Math.max(1, t1 - t0); };
+    var y = function (v) { return T + (H - T - B) * (1 - v / max); };
+    var series = [['scope', 'Périmètre', 'var(--s-todo)'], ['started', 'Démarrés', 'var(--s-started)'], ['done', 'Terminés', 'var(--s-done)']];
+    var svg = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Périmètre, tickets démarrés et terminés au fil du temps">';
+    [0, .5, 1].forEach(function (f) { svg += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y(max * f) + '" y2="' + y(max * f) + '" stroke="var(--line)"/><text x="' + (L - 4) + '" y="' + (y(max * f) + 4) + '" text-anchor="end">' + Math.round(max * f) + '</text>'; });
+    series.forEach(function (s) {
+      var pts = [];
+      A.forEach(function (a, i) { if (i) pts.push([x(a.d), y(A[i - 1][s[0]])]); pts.push([x(a.d), y(a[s[0]])]); });
+      svg += '<polyline fill="none" stroke="' + s[2] + '" stroke-width="2" points="' + pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ') + '"/>';
+    });
+    svg += '<text x="' + L + '" y="' + (H - 6) + '">' + esc(A[0].d) + '</text><text x="' + (W - Rr) + '" y="' + (H - 6) + '" text-anchor="end">' + esc(A[A.length - 1].d) + '</text></svg>';
+    document.getElementById('act').innerHTML = svg;
+    document.getElementById('act-legend').innerHTML = series.map(function (s) { return '<span><i class="sw" style="background:' + s[2] + '"></i>' + s[1] + ' (' + A[A.length - 1][s[0]] + ')</span>'; }).join('')
+      + '<span>Reconstitué depuis les dates de création, démarrage et clôture des tickets (instantané).</span>';
+  }
+
   function renderCompteRendu() {
     var h = [];
-    h.push('<p class="muted" style="font-size:12px">Analyse rédigée le ' + esc(R.generated) + ' ; les tickets et chiffres des jalons ci-dessous peuvent être plus récents (live).</p>');
+    h.push('<p class="muted" style="font-size:12px">Analyse rédigée le ' + esc(proseAt()) + ' ; les tickets et chiffres des jalons ci-dessous peuvent être plus récents (live).</p>');
     h.push('<p><span class="pill s-' + esc(N.status) + '">' + esc(STATUS_LABEL[N.status] || N.status) + '</span></p>');
     h.push('<p style="font-size:16px;font-weight:600;margin:8px 0">' + esc(N.headline) + '</p>');
     (N.summary || []).forEach(function (p) { h.push('<p>' + esc(p) + '</p>'); });
@@ -244,6 +344,7 @@ td.id { white-space: nowrap; }
   function renderFilters() {
     FILTERS.forEach(function (f) {
       var host = document.getElementById(f.host);
+      if (f.hidden && f.hidden()) { host.innerHTML = ''; return; }
       var wasOpen = host.firstChild && host.firstChild.open;
       var values = {};
       rows.filter(function (r) { return inTab(r, state.tab); }).forEach(function (r) { f.of(r).forEach(function (v) { values[v] = 1; }); });
@@ -280,21 +381,38 @@ td.id { white-space: nowrap; }
     document.getElementById('bar-txt').textContent = done + ' terminés sur ' + base + ' (hors annulés) · ' + pct + ' %';
     document.getElementById('kpis').innerHTML = [
       ['Terminés', done], ['En cours', count(['started'])], ['À faire', count(['unstarted', 'backlog', 'triage'])], ['Annulés ou doublons', dropped]
-    ].map(function (k) { return '<div class="kpi"><span class="muted">' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('');
+    ].concat(DEL.resolved ? [['En staging', shown.filter(function (n) { return n.delivery && n.delivery.level === 'staging'; }).length],
+      ['En prod', shown.filter(function (n) { return n.delivery && n.delivery.level === 'prod'; }).length]] : []).map(function (k) { return '<div class="kpi"><span class="muted">' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('');
 
     document.getElementById('rows').innerHTML = shown.map(function (n) {
       return '<tr><td class="id">' + link(n.id) + '</td><td>' + esc(n.title) + '</td><td><span class="dot ' + esc(n.state) + '"></span>'
-        + esc(n.state_name || '') + '</td><td>' + esc(n.type || '—') + '</td><td>' + esc(n.assignee || '—') + '</td></tr>';
-    }).join('') || '<tr><td colspan="5" class="muted">Aucun ticket pour ces filtres.</td></tr>';
+        + esc(n.state_name || '') + '</td><td>' + esc(n.type || '—') + '</td><td>' + esc(n.assignee || '—') + '</td>' + (DEL.resolved ? '<td>' + deliveryCell(n) + '</td>' : '') + '</tr>';
+    }).join('') || '<tr><td colspan="6" class="muted">Aucun ticket pour ces filtres.</td></tr>';
     document.getElementById('count').textContent = shown.length + ' ticket(s) affiché(s) sur ' + tabRows.length;
   }
 
-  function renderAll() { renderTabs(); renderFilters(); renderPanel(); }
+  function deliveryCell(n) {
+    var d = n.delivery;
+    if (!d || d.level === 'none') return '<span class="muted">—</span>';
+    var prs = d.prs.filter(function (p) { return p.level; }).map(function (p) {
+      return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + esc(p.repo + ' → ' + (p.dest || '?')) + '">#' + p.id + '</a>';
+    }).join(' ');
+    return '<span class="badge ' + esc(d.level) + '">' + esc(DEL.labels[d.level] || d.level) + (d.partial ? ' ◐' : '') + '</span><span class="prs">' + prs + '</span>';
+  }
+  document.getElementById('th-deliv').hidden = !DEL.resolved;
+
+  function renderAll() { renderTabs(); renderOverview(); renderFilters(); renderPanel(); }
 
   document.getElementById('tabs').addEventListener('click', function (e) {
     var t = e.target.closest('button[data-tab]');
     if (!t) return;
     state.tab = t.getAttribute('data-tab'); save(); renderAll();
+  });
+  document.getElementById('ov').addEventListener('click', function (e) {
+    var t = e.target.closest('button[data-tab]');
+    if (!t) return;
+    state.tab = t.getAttribute('data-tab'); save(); renderAll();
+    document.getElementById('tabs').scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
   document.getElementById('toolbar').addEventListener('change', function (e) {
     var el = e.target, off;
@@ -339,7 +457,8 @@ td.id { white-space: nowrap; }
     var type = null, labels = [];
     (i.labels || []).forEach(function (l) { if (TYPES[l] && !type) type = l; else if (!TYPES[l]) labels.push(LABELS[l] || l); });
     return { title: i.title, url: i.url, state_name: i.status, state: i.statusType, type: type,
-      milestone: i.projectMilestone ? i.projectMilestone.name : null, assignee: i.assignee || null, labels: labels };
+      milestone: i.projectMilestone ? i.projectMilestone.name : null, assignee: i.assignee || null, labels: labels,
+      delivery: (SNAP.nodes[i.id] || {}).delivery || null };   // delivery is read at build time, not live
   }
   async function fetchAll() {
     var out = {}, cursor = null, pages = 0;
@@ -387,6 +506,7 @@ td.id { white-space: nowrap; }
 
   load();
   renderCompteRendu();
+  renderActivity();
   renderAll();
   goLive();
 })();
