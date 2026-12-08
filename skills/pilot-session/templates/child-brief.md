@@ -47,7 +47,11 @@ end, up to a change that passes its gates. You do not integrate it yourself
 
 - One item = one branch (`<naming rule>`) = one change to `<target>`.
 - <Item reference in the change description and in each commit, e.g.
-  `Refs: <REF>`.>
+  `Refs: <REF>`.> In the change description, every item is a link, never a
+  bare key: `Linear: [<REF>](<item URL>)`, and the same for any other item it
+  names (merged children, items staying out). Git hosts do not autolink
+  tracker keys, so a bare `TT-123` is a dead end for the reader.
+  Commit trailers stay bare.
 - <Link the change on the item and move its status, if the tracker is yours
   to update.>
 - Out-of-scope findings: record them (<ledger or tracker>), do not fix them
