@@ -410,6 +410,67 @@ def resolve(attachments, clients, model):
     return {i: ticket_delivery(urls, clients, model) for i, urls in sorted(attachments.items())}
 
 
+def is_code(type_name, model, has_pr=False):
+    """True when a ticket counts as code: it carries a live PR, else its type is a code type (case-insensitive),
+    else (no type) the model's `untyped` default says so."""
+    if has_pr:
+        return True
+    if type_name:
+        return type_name.lower() in [t.lower() for t in model["code_types"]]
+    return model.get("untyped", "code") != "other"
+
+
+def has_live_pr(delivery_entry):
+    return bool(delivery_entry) and any(p.get("level") for p in delivery_entry.get("prs") or [])
+
+
+def rollup(nodes, deliveries, model):
+    """Deliveries with parent tickets rolled up from their sub-issues. Pure, no I/O.
+
+    nodes       {id: {"type": name|None, "parent": id|None}}
+    deliveries  {id: delivery dict}; an id with none counts as {"level": "none", ...}
+
+    A ticket with live PRs of its own keeps its delivery. Otherwise, with sub-issues, its level is the LOWEST
+    level over its code children (a code child with no PR counts as "none"; non-code children are ignored),
+    `partial` when they differ, and it carries `"via": "children"`, `"children": [ids]` with `prs` left empty.
+    Recursive (a child that is itself a parent is resolved first) and cycle-safe.
+    """
+    order = levels_of(model)
+    none = {"level": "none", "partial": False, "prs": []}
+    kids = {}
+    for ident, n in nodes.items():
+        parent = n.get("parent")
+        if parent in nodes and parent != ident:
+            kids.setdefault(parent, []).append(ident)
+    done, visiting = {}, set()
+
+    def resolve_one(ident):
+        if ident in done:
+            return done[ident]
+        own = deliveries.get(ident) or none
+        if has_live_pr(own) or not kids.get(ident):
+            done[ident] = own
+            return own
+        visiting.add(ident)
+        used = []
+        for child in sorted(kids[ident]):
+            if child in visiting:
+                continue                                        # cycle: this edge says nothing
+            entry = resolve_one(child)
+            if is_code(nodes[child].get("type"), model, has_live_pr(entry)) or entry.get("via") == "children":
+                used.append((child, entry))
+        visiting.discard(ident)
+        if not used:
+            done[ident] = own
+            return own
+        ranks = [order.index(e.get("level")) if e.get("level") in order else 0 for _, e in used]
+        done[ident] = {"level": order[min(ranks)], "partial": min(ranks) != max(ranks), "prs": [],
+                       "via": "children", "children": [c for c, _ in used]}
+        return done[ident]
+
+    return {ident: resolve_one(ident) for ident in nodes}
+
+
 def fetch_extras(linear_deps, workspace, slug):
     """Per issue of the project: its attachment urls and its lifecycle timestamps (one paged read)."""
     key = linear_deps.api_key(workspace)

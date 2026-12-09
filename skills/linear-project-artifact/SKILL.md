@@ -119,6 +119,14 @@ project declares and the page carries. Nothing about `staging` or `main` is buil
   `untyped` says what a ticket with no type is: `"code"` by default. It is a declared default,
   never an estimate from the title or the text.
 
+**Parent tickets.** A ticket's level is first that of its own live PRs (lowest wins). A ticket with no PR
+of its own but with sub-issues (a Feature whose Technical tasks carry the PRs) takes the **lowest level
+over its code children**, with `partial` set when they differ. Code children are those of a code type (or
+untyped following `untyped`, or carrying live PRs); non-code children (Proof, Question, Research) are
+ignored. A code child with no PR counts as "none", and "none" propagates up: the parent is then not
+delivered, never optimistically so. The rollup is recursive. In `extras`, such a delivery carries
+`"via": "children"` and `"children": [ids]`, and its `prs` stay empty (the page shows "via N sous-ticket(s)").
+
 Three real shapes, from the sentences users gave:
 
 | Project | Model |

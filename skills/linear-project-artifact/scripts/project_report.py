@@ -248,14 +248,19 @@ def build(args):
         return 1
     nodes = {n["identifier"]: {"title": n["title"], "url": n["url"], "state_name": n.get("state_name"),
                                "state": n.get("state"), "type": n.get("type"), "milestone": n.get("milestone"),
-                               "assignee": n.get("assignee"), "labels": filter_labels(n.get("labels"))}
+                               "assignee": n.get("assignee"), "parent": n.get("parent"),
+                               "labels": filter_labels(n.get("labels"))}
              for n in export["nodes"] if not n["external"]}
     extras_path = out / "extras.json"
     extras = json.loads(extras_path.read_text(encoding="utf-8")) if extras_path.exists() else {}
     model = delivery.normalize_model(extras.get("model"))
     none = {"level": "none", "partial": False, "prs": []}
+    levels = {ident: extras.get("delivery", {}).get(ident, none) for ident in nodes}
+    if extras.get("resolved"):
+        live = {i: n for i, n in nodes.items() if n.get("state") not in ("canceled", "duplicate")}   # dropped children say nothing
+        levels = dict(levels, **delivery.rollup(live, levels, model))   # a parent without PR takes its code children's lowest level
     for ident, node in nodes.items():
-        node["delivery"] = extras.get("delivery", {}).get(ident, none) if extras.get("resolved") else None
+        node["delivery"] = levels[ident] if extras.get("resolved") else None
     stamp = datetime.datetime.now().astimezone().isoformat(timespec="minutes")  # when the prose was generated
     payload = {"report": report, "narrative": narrative, "nodes": nodes, "url": export["project"].get("url") or None,
                "narrative_at": stamp,
