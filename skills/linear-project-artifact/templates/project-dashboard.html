@@ -312,10 +312,10 @@ td.id { white-space: nowrap; }
       return '« ' + st.label + ' » = ' + st.branches.join(' ou ') + (st.tag ? ' + tag ' + st.tag : '');
     }).join(' ; ');
     document.getElementById('ov-src').textContent = DEL.resolved
-      ? 'Livraison lue dans Bitbucket le ' + new Date(DEL.resolved_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+      ? 'Livraison lue sur les dépôts Git le ' + new Date(DEL.resolved_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
         + ' : ' + rule + '. Un ticket est livré quand toutes ses PR actives le sont ; non rafraîchie en live. Comptés : tickets de type '
         + MODEL.code_types.join(', ') + ' et tout ticket ayant une PR.'
-      : 'Livraison non résolue dans cet instantané : pas d\'accès Bitbucket au moment de la génération. Règle déclarée : ' + rule + '.';
+      : 'Livraison non résolue dans cet instantané : aucun accès Git (Bitbucket, GitHub) au moment de la génération. Règle déclarée : ' + rule + '.';
   }
   function renderActivity() {
     var A = P.activity || [], card = document.getElementById('act-card');

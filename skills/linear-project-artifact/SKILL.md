@@ -35,7 +35,7 @@ milestone means is [`linear-semantics`](../linear-semantics/SKILL.md).
 | Chapter | Source | What it holds |
 |---|---|---|
 | Compte-rendu | `narrative.json`, written by the agent | status pill (`on_track`, `at_risk`, `blocked`), one-sentence verdict, summary, blocking points with the next action, risks, next steps |
-| Aperçu par jalon | `extras.json` (Bitbucket) + Linear state + delivery model | one stacked bar per milestone over the **code tickets** only: the model's stages (most delivered first) / merged outside the stage branches / PR open / done without code / in progress / to do (canceled excluded; Question, Proof… counted apart); a click selects the milestone tab |
+| Aperçu par jalon | `extras.json` (pull requests) + Linear state + delivery model | one stacked bar per milestone over the **code tickets** only: the model's stages (most delivered first) / merged outside the stage branches / PR open / done without code / in progress / to do (canceled excluded; Question, Proof… counted apart); a click selects the milestone tab |
 | Activité du projet | `extras.json` | cumulative scope / started / done per day, rebuilt from the issues' created, started and completed dates (Linear's own project graph has no API) |
 | Avancement par jalon | `graph.json`, `report.json` | **one central card**: tabs (one per milestone in Linear's order, plus "Tous les jalons"), then a strict search box (case-insensitive substring over id, title, assignee and PR number/repo only: status, type, label and delivery already have their own filters; scoped to the selected tab, so every milestone on "Tous les jalons") and dropdown filters, then for the selected tab its sentence from `narrative.milestones`, a progress bar, counts (done, in progress, to do, canceled) and the ticket table |
 
@@ -55,19 +55,25 @@ compte-rendu, in words.
 
 ## Run it
 
-Docker only. Credentials are read by `linear_creds` from `~/.config/linear/<workspace>.env`,
-then `LINEAR_API_KEY`, then `~/.config/linear/env`; mount the folder read-only, never put a
-key on a command line or in a chat.
+Docker, or `python3` directly on the host (the script is standard library only, and a host
+already has `gh` logged in). Credentials are read by `linear_creds` from
+`~/.config/linear/<workspace>.env`, then `LINEAR_API_KEY`, then `~/.config/linear/env`; mount
+the folder read-only, never put a key on a command line or in a chat.
 
 ```bash
 # 1. facts: one read of the project -> graph.json, report.json, extras.json (and project.svg, for you)
-#    Bitbucket credentials (BB_EMAIL, BB_TOKEN) are read from the mounted file; without them the
-#    delivery column is simply absent from the page. The delivery model (what "staging" and "prod"
+#    Bitbucket credentials (BB_EMAIL, BB_TOKEN) are read from the mounted file; GitHub needs the
+#    `gh` CLI, logged in (GH_TOKEN or `gh auth login`). A provider that is not available is
+#    reported once on stderr and its pull requests stay unresolved; with none available the
+#    delivery column is simply absent from the page. `--no-delivery` skips the lookup
+#    (`--no-bitbucket` is a deprecated alias). The delivery model (what "staging" and "prod"
 #    mean here) comes from --delivery-model FILE, --env NAME=BRANCH[@TAG], or the
 #    `delivery` key of ./.linear.json; see "Delivery" below. Default: one stage, merged into main.
+#    Docker: the image needs `gh` (python:3.12-slim has none, so build or pick an image with it)
+#    and `-e GH_TOKEN` to pass the token; or run the same command with python3 on the host.
 docker run --rm -v "$PWD":/work -v "$HOME/.config/linear":/root/.config/linear:ro \
   -v "$HOME/.config/modelo-workspace/bitbucket":/root/.config/modelo-workspace/bitbucket:ro \
-  -v "$PWD/linear-report":/out -w /work python:3.12-slim \
+  -e GH_TOKEN -v "$PWD/linear-report":/out -w /work python:3.12-slim \
   python -I skills/linear-project-artifact/scripts/project_report.py collect \
   "https://linear.app/<workspace>/project/<name>-<slugId>" --out /out
 
@@ -101,9 +107,10 @@ project declares and the page carries. Nothing about `staging` or `main` is buil
 ```
 
 - **`stages`** (1 to 4, lowest first, `id` is a free name: `develop`, `staging`, `prod`, `published`…): a stage is reached when the PR's merge commit is contained
-  in **any** of its `branches` and, when a `tag` glob is given, in the **latest** tag matching it.
-  The highest stage reached wins. The latest tag is the only one tested because tags are assumed
-  to move forward on one branch; say so if a project releases from several lines.
+  in **any** of its `branches` and, when a `tag` glob is given, in a tag matching it.
+  The highest stage reached wins. On Bitbucket only the **latest** matching tag is tested (tags are
+  assumed to move forward on one branch; say so if a project releases from several lines); on GitHub
+  any matching tag counts.
 - Around the stages, three fixed levels the model does not declare: **no PR**, **PR open** (code not
   merged yet) and **merged outside every stage branch** (a feature or release branch).
 - **`code_types`**: only these ticket types, plus any ticket that carries a live PR, enter the
@@ -131,14 +138,31 @@ Colours follow the depth from the **last** stage whatever it is called: last sta
 before cyan, then blue, then indigo; slate for merged elsewhere and raspberry for PR open. Not-delivered
 buckets (done without code, in progress, to do) keep Linear's colours.
 
-`collect` lists the Bitbucket pull requests Linear attached to each ticket, then asks Bitbucket
-(read-only REST) whether each is merged, with which commit, and whether that commit is contained
-in the stage branches (`merge-base/<commit>..<branch>` equals the commit) and the latest tag. A
-ticket's level is its **lowest** active PR (declined or superseded PRs are ignored), so it reads
+`collect` lists the pull requests Linear attached to each ticket (Bitbucket or GitHub), then asks
+the provider matching each URL (read-only) whether it is merged, with which commit, and whether
+that commit is contained in the stage branches and in a matching tag. Providers:
+
+| Provider | URL Linear attaches | Auth | Endpoints | Ancestry check |
+|---|---|---|---|---|
+| Bitbucket | `https://bitbucket.org/<ws>/<repo>/pull-requests/<n>` | `BB_EMAIL` + `BB_TOKEN` (env or `--bitbucket-creds` file) | REST `pullrequests/<n>`, `refs/tags`, `merge-base/<commit>..<branch>` | the merge base equals the commit; tag stage tests the **latest** matching tag only |
+| GitHub | `https://github.com/<owner>/<repo>/pull/<n>` | the `gh` CLI, already logged in (`GH_TOKEN` or `gh auth login`) | `gh api repos/<o>/<r>/pulls/<n>`, `.../tags?per_page=100`, `.../compare/<commit>...<branch>` | `compare` status is `ahead` or `identical`; tag stage accepts **any** matching tag (up to 30; the API does not order tags) |
+
+A 404 or a failing call for one PR leaves it "UNKNOWN" (excluded from the level); a missing
+Bitbucket credential, a `gh` not on PATH or not logged in makes the **provider** unavailable: its
+PRs get no level (note "provider unavailable"), one warning goes to stderr, and the rest is still
+resolved.
+
+**Adding a provider** (GitLab…): subclass `Provider` in `scripts/delivery.py`, set `kind`, `url_re`
+(owner, repo, number) and `url_fmt`, implement `from_environment()` (an instance, or None when
+unusable), `pull_request(ref, number)` (normalized `{"state": OPEN|MERGED|DECLINED, "dest", "commit"}`
+or None), `tag_commits(ref, glob)` and `contains(ref, commit, branch)`, then add the class to
+`PROVIDER_CLASSES`. Nothing else changes.
+
+A ticket's level is its **lowest** active PR (declined or superseded PRs are ignored), so it reads
 "prod" only when all its PRs are. A batch PR merged into `develop` and later carried to `main` is
 found by commit ancestry, not by the destination branch of the ticket's own PR. Made-up example:
-PR 395 merged into `develop` as `2244ece`; with stages `staging = [main]`, `merge-base/2244ece..main`
-returns another commit, so the ticket stays "mergé hors branches de déploiement".
+PR 395 merged into `develop` as `2244ece`; with stages `staging = [main]`, the ancestry check of
+`2244ece` against `main` fails, so the ticket stays "mergé hors branches de déploiement".
 
 Limits: the answer is as of `collect` time (shown in the page, not live); tickets without an
 attached PR show `—`; a stage is a branch convention, not proof of a deployment, whose truth is

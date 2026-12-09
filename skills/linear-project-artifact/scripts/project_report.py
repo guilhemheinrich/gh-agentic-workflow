@@ -13,7 +13,7 @@ Two steps, so the facts and the judgment stay apart:
 `build` refuses a narrative that names an issue the project does not contain, so the
 judgment chapter can only point at tickets that exist.
 
-Usage (run from the repository root, Docker only):
+Usage (run from the repository root; Docker or python3 on the host):
 
     python3 skills/linear-project-artifact/scripts/project_report.py collect \
         "https://linear.app/<workspace>/project/<name>-<slugId>" --out linear-report
@@ -156,7 +156,7 @@ def load_model(args):
 
 
 def collect_extras(args, workspace, data, report):
-    """Activity curve and delivery level of every ticket; delivery stays unresolved without Bitbucket access."""
+    """Activity curve and delivery level of every ticket; delivery stays unresolved without any provider (Bitbucket, GitHub)."""
     if args.extras_json:
         raw = json.loads(Path(args.extras_json).read_text(encoding="utf-8"))
     elif args.from_json or not args.project_url:
@@ -164,13 +164,14 @@ def collect_extras(args, workspace, data, report):
     else:
         raw = delivery.fetch_extras(linear_deps, workspace, linear_deps.parse_project_url(args.project_url)[1])
     model = load_model(args)
-    creds = None if args.no_bitbucket else delivery.load_credentials(args.bitbucket_creds)
-    resolved = bool(raw) and creds is not None
+    clients = delivery.Clients(args.bitbucket_creds)
+    resolved = bool(raw) and not args.no_delivery and clients.any_available()
     levels = {}
     if resolved:
-        levels = delivery.resolve(delivery.attachments_of(raw), delivery.Bitbucket(*creds), model)
-    elif raw and not args.no_bitbucket:
-        print("warning: no Bitbucket credentials (BB_EMAIL, BB_TOKEN); delivery not resolved", file=sys.stderr)
+        levels = delivery.resolve(delivery.attachments_of(raw), clients, model)
+    elif raw and not args.no_delivery:
+        print("warning: no delivery provider available (Bitbucket: BB_EMAIL, BB_TOKEN; GitHub: `gh` logged in); "
+              "delivery not resolved", file=sys.stderr)
     counts = Counter(l["level"] for l in levels.values())
     report["delivery"] = {"resolved": resolved, "model": model, "by_level": dict(counts)}
     return {"resolved": resolved, "model": model, "delivery": levels,
@@ -284,8 +285,9 @@ def main(argv=None):
     c.add_argument("--out", default="linear-report")
     c.add_argument("--delivery-model", metavar="FILE", help="delivery model JSON (or an object with a `delivery` key, e.g. .linear.json)")
     c.add_argument("--env", action="append", metavar="LEVEL=BRANCH", help="one stage, lowest first, free name: NAME=BRANCH[,BRANCH][@TAGGLOB]; repeatable")
-    c.add_argument("--no-bitbucket", action="store_true", help="skip the delivery lookup")
-    c.add_argument("--bitbucket-creds", metavar="FILE", help="KEY=VALUE file with BB_EMAIL and BB_TOKEN (default ~/.config/modelo-workspace/bitbucket)")
+    c.add_argument("--no-delivery", action="store_true", help="skip the delivery lookup (pull requests are not resolved)")
+    c.add_argument("--no-bitbucket", dest="no_delivery", action="store_true", help=argparse.SUPPRESS)  # deprecated alias
+    c.add_argument("--bitbucket-creds", metavar="FILE", help="KEY=VALUE file with BB_EMAIL and BB_TOKEN (default ~/.config/modelo-workspace/bitbucket); GitHub uses the `gh` login")
     c.add_argument("--extras-json", metavar="FILE", help="attachments and timestamps instead of the Linear API (tests)")
     c.set_defaults(fn=collect)
     b = sub.add_parser("build")

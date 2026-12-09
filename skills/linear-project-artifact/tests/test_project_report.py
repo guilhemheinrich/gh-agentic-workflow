@@ -1,4 +1,6 @@
 """Offline tests of project_report.py on the milestone fixture of linear-atlas."""
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -70,33 +72,50 @@ class ProjectReportTest(unittest.TestCase):
         self.assertFalse((self.out / "report.html").exists())
 
 
-class FakeBitbucket:
+class FakeBitbucket(delivery.Provider):
     """PR 1 merged into develop only, PR 2 in staging, PR 3 in main (so staging too), PR 4 open, PR 5 declined."""
+    kind = "bitbucket"
     PRS = {1: ("MERGED", "aaa111aaa111"), 2: ("MERGED", "bbb222bbb222"), 3: ("MERGED", "ccc333ccc333"),
            4: ("OPEN", None), 5: ("DECLINED", None)}
     IN = {"staging": {"bbb222bbb222", "ccc333ccc333"}, "main": {"ccc333ccc333"},
           "develop": {"aaa111aaa111", "bbb222bbb222", "ccc333ccc333"},
           "TAG-v2": {"ccc333ccc333"}}                       # commits contained in the latest v* tag
-    TAGS = {"v*": "TAG-v2"}
+    TAGS = {"v*": ["TAG-v2"]}
 
-    def latest_tag(self, ws, repo, pattern):
-        return self.TAGS.get(pattern)
+    def tag_commits(self, ref, glob):
+        return self.TAGS.get(glob, [])
 
-    def pull_request(self, ws, repo, number):
+    def pull_request(self, ref, number):
         state, commit = self.PRS[number]
-        return {"state": state, "destination": {"branch": {"name": "develop"}}, "merge_commit": {"hash": commit} if commit else None}
+        return {"state": state, "dest": "develop", "commit": commit}
 
-    def contains(self, ws, repo, commit, branch):
+    def contains(self, ref, commit, branch):
         return commit in self.IN.get(branch, ())
+
+
+class FakeGitHub(FakeBitbucket):
+    """Same facts under other numbers: PR 101 staging, 102 prod, 103 open, 104 declined; a tag stage accepts any tag."""
+    kind = "github"
+    PRS = {101: ("MERGED", "bbb222bbb222"), 102: ("MERGED", "ccc333ccc333"), 103: ("OPEN", None), 104: ("DECLINED", None)}
+    TAGS = {"v*": ["TAG-v1", "TAG-v2", "TAG-v3"]}           # newest-first is not guaranteed: v2 holds the commit
+
+
+def clients(bitbucket=True, github=True):
+    return delivery.Clients(factories={"bitbucket": (lambda: FakeBitbucket()) if bitbucket else (lambda: None),
+                                       "github": (lambda: FakeGitHub()) if github else (lambda: None)})
 
 
 def pr(n):
     return "https://bitbucket.org/ws/repo/pull-requests/%d" % n
 
 
+def gh(n):
+    return "https://github.com/acme/app/pull/%d" % n
+
+
 class DeliveryTest(unittest.TestCase):
     def levels(self, numbers):
-        return delivery.ticket_delivery([pr(n) for n in numbers], FakeBitbucket(), self.model())
+        return delivery.ticket_delivery([pr(n) for n in numbers], clients(), self.model())
 
     @staticmethod
     def model():
@@ -115,24 +134,24 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual((both["level"], both["partial"]), ("staging", True))
 
     def test_pr_url_parsing_and_env_mapping(self):
-        self.assertEqual(delivery.parse_pr_url(pr(12) + "/diff"), ("ws", "repo", 12))
-        self.assertIsNone(delivery.parse_pr_url("https://github.com/a/b/pull/1"))
+        self.assertEqual(delivery.parse_pr_url(pr(12) + "/diff"), ("bitbucket", "ws", "repo", 12))
+        self.assertEqual(delivery.parse_pr_url(gh(7) + "/files"), ("github", "acme", "app", 7))
+        self.assertIsNone(delivery.parse_pr_url("https://gitlab.com/a/b/-/merge_requests/1"))
         stages = project_report.parse_envs(["staging=stg", "prod=release"])["stages"]
         self.assertEqual([(s["id"], s["branches"]) for s in stages], [("staging", ["stg"]), ("prod", ["release"])])
 
     def test_single_branch_model_only_asks_merged_into_main(self):
         model = delivery.default_model()
-        one = lambda n: delivery.ticket_delivery([pr(n)], FakeBitbucket(), model)["level"]
+        one = lambda n: delivery.ticket_delivery([pr(n)], clients(), model)["level"]
         self.assertEqual([one(1), one(2), one(3), one(4)], ["merged", "merged", "main", "open"])
 
     def test_develop_main_and_prod_tag_model(self):
         model = delivery.normalize_model({"stages": [
             {"id": "staging", "label": "En staging", "branches": ["develop", "main"]},
             {"id": "prod", "label": "En prod", "branches": ["main"], "tag": "v*"}]})
-        one = lambda n: delivery.ticket_delivery([pr(n)], FakeBitbucket(), model)["level"]
+        one = lambda n: delivery.ticket_delivery([pr(n)], clients(), model)["level"]
         self.assertEqual([one(1), one(2), one(3)], ["staging", "staging", "prod"])   # PR 3 is on main AND under the v* tag
-        no_tag = FakeBitbucket()
-        no_tag.TAGS = {}
+        no_tag = delivery.Clients(factories={"bitbucket": lambda: type("NoTag", (FakeBitbucket,), {"TAGS": {}})()})
         self.assertEqual(delivery.ticket_delivery([pr(3)], no_tag, model)["level"], "staging")  # on main, never tagged
 
     def test_env_flags_take_free_names_branches_and_tags(self):
@@ -164,12 +183,41 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual([(p["d"], p["scope"], p["started"], p["done"]) for p in series],
                          [("2026-01-01", 1, 0, 0), ("2026-01-02", 2, 1, 0), ("2026-01-03", 1, 1, 1), ("2026-01-05", 1, 1, 1)])
 
+    def test_github_prs_map_states_and_stages(self):
+        order = [delivery.ticket_delivery([gh(n)], clients(), self.model()) for n in (101, 102, 103, 104)]
+        self.assertEqual([o["level"] for o in order], ["staging", "prod", "open", "none"])
+        entry = order[1]["prs"][0]
+        self.assertEqual((entry["url"], entry["repo"], entry["state"]), (gh(102), "acme/app", "MERGED"))
+
+    def test_tag_stage_accepts_any_matching_tag(self):
+        model = delivery.normalize_model({"stages": [{"id": "prod", "label": "Prod", "branches": ["main"], "tag": "v*"}]})
+        self.assertEqual(delivery.ticket_delivery([gh(102)], clients(), model)["level"], "prod")   # commit is in v2, not v1/v3
+        self.assertEqual(delivery.ticket_delivery([gh(101)], clients(), model)["level"], "merged")
+
+    def test_mixed_providers_on_one_ticket_lowest_wins(self):
+        both = delivery.ticket_delivery([pr(3), gh(101), gh(104)], clients(), self.model())
+        self.assertEqual((both["level"], both["partial"], len(both["prs"])), ("staging", True, 3))
+        mixed = delivery.ticket_delivery([pr(3), gh(101)], clients(), self.model())
+        self.assertEqual((mixed["level"], mixed["partial"]), ("staging", True))
+
+    def test_unavailable_provider_is_excluded_and_warned_once(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            c = clients(github=False)
+            res = delivery.ticket_delivery([gh(101), gh(102), pr(3)], c, self.model())
+        gh_prs = [p for p in res["prs"] if "github" in p["url"]]
+        self.assertTrue(all(p["level"] is None and p["note"] == "provider unavailable" for p in gh_prs))
+        self.assertEqual(res["level"], "prod")                      # only the Bitbucket PR counts
+        self.assertEqual(err.getvalue().count("github provider unavailable"), 1)
+        self.assertTrue(c.any_available())
+        self.assertFalse(clients(False, False).any_available())
+
     def test_page_carries_prose_date_delivery_and_activity(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             extras = {"MS-1": {"created": "2026-01-01T10:00", "attachments": [pr(2)]}}
             (out / "extras-in.json").write_text(json.dumps(extras), encoding="utf-8")
-            project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(out), "--no-bitbucket",
+            project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(out), "--no-delivery",
                                  "--extras-json", str(out / "extras-in.json")])
             report = json.loads((out / "report.json").read_text(encoding="utf-8"))
             self.assertFalse(report["delivery"]["resolved"])
@@ -187,6 +235,54 @@ class DeliveryTest(unittest.TestCase):
             self.assertEqual(payload["delivery"]["model"]["stages"][0]["id"], "main")   # default model, embedded
             self.assertIn('id="delivery-model"', html)
             self.assertEqual(payload["activity"][0]["d"], "2026-01-01")
+
+
+class GitHubProviderTest(unittest.TestCase):
+    def provider(self, answers, calls=None):
+        def runner(argv):
+            if calls is not None:
+                calls.append(argv)
+            return answers.get(argv[2], (1, "", "HTTP 404: Not Found"))
+        return delivery.GitHub(runner=runner)
+
+    def test_pull_request_args_and_status_mapping(self):
+        calls = []
+        base = {"base": {"ref": "main"}, "merge_commit_sha": "abc123"}
+        gh_ = self.provider({
+            "repos/o/r/pulls/1": (0, json.dumps(dict(base, state="closed", merged=True)), ""),
+            "repos/o/r/pulls/2": (0, json.dumps(dict(base, state="open", merged=False)), ""),
+            "repos/o/r/pulls/3": (0, json.dumps(dict(base, state="closed", merged=False)), "")}, calls)
+        self.assertEqual(gh_.pull_request(("o", "r"), 1), {"state": "MERGED", "dest": "main", "commit": "abc123"})
+        self.assertEqual(gh_.pull_request(("o", "r"), 2)["state"], "OPEN")
+        self.assertEqual(gh_.pull_request(("o", "r"), 3)["state"], "DECLINED")
+        self.assertIsNone(gh_.pull_request(("o", "r"), 4))          # 404: unreadable, not unavailable
+        self.assertEqual(calls[0], ["gh", "api", "repos/o/r/pulls/1"])
+        gh_.pull_request(("o", "r"), 1)
+        self.assertEqual(len(calls), 4)                              # cached
+
+    def test_contains_and_tags(self):
+        answers = {"repos/o/r/compare/abc...release/1": (0, json.dumps({"status": "ahead"}), ""),
+                   "repos/o/r/compare/abc...main": (0, json.dumps({"status": "diverged"}), ""),
+                   "repos/o/r/tags?per_page=100": (0, json.dumps([
+                       {"name": "v1.0", "commit": {"sha": "s1"}}, {"name": "nightly", "commit": {"sha": "s2"}}]), "")}
+        gh_ = self.provider(answers)
+        self.assertTrue(gh_.contains(("o", "r"), "abc", "release/1"))
+        self.assertFalse(gh_.contains(("o", "r"), "abc", "main"))
+        self.assertFalse(gh_.contains(("o", "r"), "abc", "gone"))   # 404
+        self.assertEqual(gh_.tag_commits(("o", "r"), "v*"), ["s1"])
+
+    def test_missing_or_unauthenticated_gh_makes_the_provider_unavailable(self):
+        def missing(argv):
+            raise FileNotFoundError("gh")
+        with self.assertRaises(delivery.ProviderUnavailable):
+            delivery.GitHub(runner=missing).pull_request(("o", "r"), 1)
+        unauth = delivery.GitHub(runner=lambda argv: (1, "", "To get started with GitHub CLI, please run:  gh auth login"))
+        with self.assertRaises(delivery.ProviderUnavailable):
+            unauth.pull_request(("o", "r"), 1)
+        c = delivery.Clients(factories={"github": lambda: unauth})
+        with contextlib.redirect_stderr(io.StringIO()):
+            res = delivery.pr_level(("github", "o", "r", 1), c, delivery.default_model())
+        self.assertEqual((res["level"], res["note"]), (None, "provider unavailable"))
 
 
 if __name__ == "__main__":
