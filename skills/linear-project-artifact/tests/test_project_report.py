@@ -237,6 +237,90 @@ class DeliveryTest(unittest.TestCase):
             self.assertEqual(payload["activity"][0]["d"], "2026-01-01")
 
 
+class RollupTest(unittest.TestCase):
+    MODEL = delivery.normalize_model({"stages": [{"id": "staging", "label": "S", "branches": ["develop"]},
+                                                 {"id": "prod", "label": "P", "branches": ["main"]}]})
+
+    @staticmethod
+    def d(level, with_pr=True):
+        return {"level": level, "partial": False,
+                "prs": [{"id": 1, "level": level}] if with_pr and level != "none" else []}
+
+    def roll(self, nodes, deliveries):
+        return delivery.rollup({i: dict({"parent": None}, **n) for i, n in nodes.items()}, deliveries, self.MODEL)
+
+    def test_is_code_mirrors_the_page(self):
+        self.assertTrue(delivery.is_code("technical TASK", self.MODEL))
+        self.assertFalse(delivery.is_code("Proof", self.MODEL))
+        self.assertTrue(delivery.is_code("Proof", self.MODEL, has_pr=True))
+        self.assertTrue(delivery.is_code(None, self.MODEL))
+        self.assertFalse(delivery.is_code(None, dict(self.MODEL, untyped="other")))
+
+    def test_own_prs_win(self):
+        res = self.roll({"F": {"type": "Feature"}, "T": {"type": "Technical task", "parent": "F"}},
+                        {"F": self.d("staging"), "T": self.d("prod")})
+        self.assertEqual(res["F"], self.d("staging"))
+
+    def test_all_children_in_prod(self):
+        res = self.roll({"F": {"type": "Feature"}, "A": {"type": "Technical task", "parent": "F"},
+                         "B": {"type": "Technical task", "parent": "F"}},
+                        {"A": self.d("prod"), "B": self.d("prod")})
+        self.assertEqual((res["F"]["level"], res["F"]["partial"]), ("prod", False))
+        self.assertEqual((res["F"]["via"], res["F"]["children"], res["F"]["prs"]), ("children", ["A", "B"], []))
+
+    def test_lowest_child_wins_and_is_partial(self):
+        res = self.roll({"F": {"type": "Feature"}, "A": {"type": "Technical task", "parent": "F"},
+                         "B": {"type": "Technical task", "parent": "F"}},
+                        {"A": self.d("prod"), "B": self.d("staging")})
+        self.assertEqual((res["F"]["level"], res["F"]["partial"]), ("staging", True))
+
+    def test_code_child_without_pr_makes_the_parent_none(self):
+        res = self.roll({"F": {"type": "Feature"}, "A": {"type": "Technical task", "parent": "F"},
+                         "B": {"type": "Technical task", "parent": "F"}}, {"A": self.d("prod")})
+        self.assertEqual((res["F"]["level"], res["F"]["partial"]), ("none", True))
+
+    def test_non_code_children_are_ignored(self):
+        res = self.roll({"F": {"type": "Feature"}, "A": {"type": "Technical task", "parent": "F"},
+                         "P": {"type": "Proof", "parent": "F"}}, {"A": self.d("prod")})
+        self.assertEqual((res["F"]["level"], res["F"]["children"]), ("prod", ["A"]))
+        only_proof = self.roll({"F": {"type": "Feature"}, "P": {"type": "Proof", "parent": "F"}}, {})
+        self.assertEqual(only_proof["F"]["level"], "none")
+        self.assertNotIn("via", only_proof["F"])
+
+    def test_grandchildren_recurse(self):
+        res = self.roll({"E": {"type": "Feature"}, "F": {"type": "Feature", "parent": "E"},
+                         "T": {"type": "Technical task", "parent": "F"}}, {"T": self.d("staging")})
+        self.assertEqual((res["F"]["level"], res["E"]["level"], res["E"]["children"]), ("staging", "staging", ["F"]))
+
+    def test_no_children_no_pr_stays_none(self):
+        res = self.roll({"F": {"type": "Feature"}}, {})
+        self.assertEqual(res["F"], {"level": "none", "partial": False, "prs": []})
+
+    def test_cycle_terminates(self):
+        res = self.roll({"A": {"type": "Feature", "parent": "B"}, "B": {"type": "Feature", "parent": "A"}}, {})
+        self.assertEqual({res["A"]["level"], res["B"]["level"]}, {"none"})
+
+    def test_build_page_shows_the_rolled_up_level(self):
+        export = {"project": {"name": "p", "milestones": []}, "cycles": [], "no_dependency": [], "nodes": [
+            {"identifier": ident, "title": ident, "url": "u", "external": False, "state": "completed", "type": typ,
+             "parent": parent, "milestone": None, "blocked_by": [], "blocks": []}
+            for ident, typ, parent in (("A-1", "Feature", None), ("A-2", "Technical task", "A-1"), ("A-3", "Proof", "A-1"))]}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "graph.json").write_text(json.dumps(export), encoding="utf-8")
+            (out / "report.json").write_text(json.dumps(project_report.compute(export)), encoding="utf-8")
+            (out / "extras.json").write_text(json.dumps({"resolved": True, "delivery": {"A-2": self.d("main")}}), encoding="utf-8")
+            (out / "narrative.json").write_text(json.dumps({"status": "on_track", "headline": "h", "summary": ["s"],
+                                                            "blockers": [], "risks": [], "next": ["n"]}), encoding="utf-8")
+            self.assertEqual(project_report.main(["build", "--out", str(out)]), 0)
+            html = (out / "report.html").read_text(encoding="utf-8")
+            payload = json.loads(html.split('id="payload">')[1].split("</script>")[0].replace("<\\/", "</"))
+            self.assertEqual(payload["nodes"]["A-2"]["parent"], "A-1")
+            feature = payload["nodes"]["A-1"]["delivery"]
+            self.assertEqual((feature["level"], feature["via"], feature["children"], feature["prs"]), ("main", "children", ["A-2"], []))
+            self.assertEqual(payload["nodes"]["A-3"]["delivery"]["level"], "none")
+
+
 class GitHubProviderTest(unittest.TestCase):
     def provider(self, answers, calls=None):
         def runner(argv):

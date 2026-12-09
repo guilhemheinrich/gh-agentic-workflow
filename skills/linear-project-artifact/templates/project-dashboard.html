@@ -231,7 +231,7 @@ td.id { white-space: nowrap; }
   // (an untyped ticket follows model.untyped). A Question, a Proof or a Research without a PR never merges code.
   function hasPr(n) { return !!(n.delivery && n.delivery.prs && n.delivery.prs.some(function (p) { return p.level; })); }
   function isCode(n) {
-    if (hasPr(n)) return true;
+    if (hasPr(n) || (n.delivery && n.delivery.via === 'children')) return true;
     return n.type ? CODE_TYPES.indexOf(n.type.toLowerCase()) >= 0 : MODEL.untyped !== 'other';
   }
   // Colour class of a level: stages by depth from the last one, then merged/open.
@@ -313,8 +313,8 @@ td.id { white-space: nowrap; }
     }).join(' ; ');
     document.getElementById('ov-src').textContent = DEL.resolved
       ? 'Livraison lue sur les dépôts Git le ' + new Date(DEL.resolved_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
-        + ' : ' + rule + '. Un ticket est livré quand toutes ses PR actives le sont ; non rafraîchie en live. Comptés : tickets de type '
-        + MODEL.code_types.join(', ') + ' et tout ticket ayant une PR.'
+        + ' : ' + rule + '. Un ticket est livré quand toutes ses PR actives le sont ; un ticket sans PR propre prend le niveau le plus bas de ses sous-tickets de code (un sous-ticket de code sans PR le laisse non livré) ; non rafraîchie en live. Comptés : tickets de type '
+        + MODEL.code_types.join(', ') + ' et tout ticket ayant une PR ou des sous-tickets de code.'
       : 'Livraison non résolue dans cet instantané : aucun accès Git (Bitbucket, GitHub) au moment de la génération. Règle déclarée : ' + rule + '.';
   }
   function renderActivity() {
@@ -440,6 +440,10 @@ td.id { white-space: nowrap; }
   function deliveryCell(n) {
     var d = n.delivery;
     if (!d || d.level === 'none') return '<span class="muted">' + (isCode(n) ? '—' : 'hors code') + '</span>';
+    if (d.via === 'children') {
+      return '<span class="badge ' + lvClass(d.level) + '">' + esc(DEL.labels[d.level] || d.level) + (d.partial ? ' ◐' : '')
+        + '</span><span class="prs muted">via ' + (d.children || []).length + ' sous-ticket(s)</span>';
+    }
     var prs = d.prs.filter(function (p) { return p.level; }).map(function (p) {
       return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + esc(p.repo + ' → ' + (p.dest || '?')) + '">#' + p.id + '</a>';
     }).join(' ');
