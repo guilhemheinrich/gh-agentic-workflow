@@ -161,7 +161,27 @@ start over.
 
 A project you are neither member nor lead of is not listed. Pin it with `--project
 <slugId>` (the hex tail of its URL, repeatable): `serve ... --project 5842ed0c2bcd`
-adds "Broker PA · Run & évolutions — courant".
+adds "Broker PA · Run & évolutions — courant". Or click the **+** beside the project list and paste
+the project's URL: whatever tab ends it (`/overview`, `/issues`, `/updates`...), the slugId is read
+the same way. Pins added from the page are kept in the SQLite file (table `pinned_projects`), so
+they survive a container rebuild; `--project` pins live only on the command line. Without the
+cache (`--no-db`) the **+** refuses, since nothing could keep the project.
+
+#### Updating the plugin: rebuild the container
+
+The container mounts the scripts of **one plugin version**, so after a plugin update it keeps
+serving the old code (a container left on 0.2.0 never showed the status filter). Run, after
+every update, the script that ships next to `linear_deps.py`; it replaces the container on the
+**same name and the same port (4420)** and keeps the cache, the key and the `--project` pins:
+
+```bash
+bash ~/.claude/plugins/cache/gh-agentic-workflow/agent-sessions/<version>/skills/linear-atlas/scripts/atlas-serve.sh
+bash .../atlas-serve.sh --check   # exit 0 when up to date, 1 (and says why) when stale
+```
+
+`ATLAS_PORT` and `ATLAS_NAME` change the port and the name; the default is always 4420. An
+agent that updates the plugin, or that is told a feature of this page is missing, runs `--check`
+first and the rebuild when it prints `stale`.
 
 ### How to read the picture
 
