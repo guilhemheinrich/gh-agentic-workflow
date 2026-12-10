@@ -17,8 +17,7 @@ description: >-
   template, and a worked example. Use when a session must drive several child
   sessions to completion with minimal human interruption. Triggers on "session
   de pilotage", "tu es la session de pilotage", "pilote la roadmap", "pilote ce
-  jalon", "pilot session", "drive these tickets", "steer the roadmap"; and, for the child status report and
-  automatic closing, "où en sont les filles", "point d'étape", "compte-rendu des sessions", "status des sessions".
+  jalon", "pilot session", "drive these tickets", "steer the roadmap".
 tags:
   - workflow
   - process
@@ -362,24 +361,9 @@ covers what the hook misses, and the hook covers what the pilot forgets.
 
 ### Status report on demand
 
-When the human asks where the children are ("où en sont les filles", "point
-d'étape", "compte-rendu des sessions", "status", "ménage"), run this without
-asking anything back, in one turn:
-
-1. **Collect and verify** every child as listed in `templates/status-report.md`
-   (session list, PR state from the Git host, worktree, tracker). A child
-   marked old is verified, not skipped: "I did not check whether its PR is
-   merged" is not an acceptable line.
-2. **Close what is finished.** Each child that passes the test above is
-   archived in the same turn, without asking, with the harness's archive call
-   and its one re-issue rule. This is the standing authorisation of "Closing
-   children"; a child that fails the test stays and gets a verdict saying why.
-3. **Answer with the template's table**: one verdict per child (Terminée,
-   Garder, Bloquée, Arbitrage), the cause or proof in a few words, then one
-   "Pour vous" line listing only what needs the human.
-
-Nothing is started, merged or sent by the report itself; it reads, archives
-the finished and tells the rest.
+The on-demand child status report, with automatic closing of the finished
+children, is the slash command `/agent-sessions:pilot summary` (`commands/pilot.md`).
+Run it when the human asks where the children are; it applies the test above.
 
 ## 7. Anti-patterns
 
@@ -443,8 +427,9 @@ Docker command). Disable with `PILOT_REMINDER=0`.
 
 ## References
 
-- `templates/status-report.md` — collect steps, verdict vocabulary and output
-  table of the on-demand child status report.
+- `commands/pilot.md` (the `/agent-sessions:pilot summary` command, outside this skill) —
+  collect steps, verdict vocabulary and output table of the on-demand child
+  status report.
 - `references/harness-claude-desktop.md` — how Claude Desktop starts, wakes
   and bounds side sessions, and what the pilot does about it.
 - `references/worked-example-linear.md` — one instantiation: a roadmap
