@@ -165,7 +165,7 @@ start over.
 A project you are neither member nor lead of is not listed. Pin it with `--project
 <slugId>` (the hex tail of its URL, repeatable): `serve ... --project 5842ed0c2bcd`
 adds "Broker PA · Run & évolutions — courant". Or click the **+** beside the project list and paste
-the project's URL: whatever tab ends it (`/overview`, `/issues`, `/updates`...), the slugId is read
+the project's URL: whatever tab ends it (overview, issues, updates...), the slugId is read
 the same way. Pins added from the page are kept in the SQLite file (table `pinned_projects`), so
 they survive a container rebuild; `--project` pins live only on the command line. Without the
 cache (`--no-db`) the **+** refuses, since nothing could keep the project.
