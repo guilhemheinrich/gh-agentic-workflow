@@ -1512,7 +1512,8 @@ assets:
       watcher, tracker, merge, review, permissions), a self-contained child-brief template, and a worked example. Use
       when a session must drive several child sessions to completion with minimal human interruption. Triggers on
       "session de pilotage", "tu es la session de pilotage", "pilote la roadmap", "pilote ce jalon", "pilot session",
-      "drive these tickets", "steer the roadmap".
+      "drive these tickets", "steer the roadmap"; and, for the child status report and automatic
+      closing, "où en sont les filles", "point d'étape", "compte-rendu des sessions", "status des sessions".
     category: devx-and-agentic
     plugin: agent-sessions
   - path: skills/plain-explanation/
