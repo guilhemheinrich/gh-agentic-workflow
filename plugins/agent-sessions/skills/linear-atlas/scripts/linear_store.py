@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS issue_relations (
   created_at TEXT, updated_at TEXT);
 CREATE INDEX IF NOT EXISTS relations_issue ON issue_relations(issue_id);
 CREATE INDEX IF NOT EXISTS relations_related ON issue_relations(related_issue_id);
+CREATE TABLE IF NOT EXISTS pinned_projects (
+  slug_id TEXT PRIMARY KEY,  -- projects the serve page lists even when the key's user is neither member nor lead
+  added_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sync_state (
   scope TEXT PRIMARY KEY,   -- 'delta:<team id>' holds the watermark, 'project:<slug id>' the run status
   cursor TEXT, last_run_at TEXT, last_full_at TEXT, last_error TEXT);
@@ -233,6 +236,14 @@ class Store:
     def get_state(self, scope):
         row = self.conn().execute("SELECT * FROM sync_state WHERE scope=?", (scope,)).fetchone()
         return dict(row) if row else {}
+
+    def pins(self):
+        return [r["slug_id"] for r in self.conn().execute("SELECT slug_id FROM pinned_projects ORDER BY added_at")]
+
+    def add_pin(self, slug):
+        c = self.conn()
+        with self.lock, c:
+            c.execute("INSERT OR IGNORE INTO pinned_projects (slug_id, added_at) VALUES (?, datetime('now'))", (slug,))
 
     def project_row(self, slug):
         row = self.conn().execute("SELECT * FROM projects WHERE slug_id=? OR id=?", (slug, slug)).fetchone()

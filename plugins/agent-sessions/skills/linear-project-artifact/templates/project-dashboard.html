@@ -29,10 +29,12 @@
   --s-started: #f2c94c; --s-todo: #7c8393; --s-done: #69db7c; --s-off: #565c69;
   color-scheme: dark;
 }
-/* Delivery colours: where the work landed (prod, staging, merged elsewhere). */
-:root { --d-prod: #1b7f37; --d-staging: #2b8a9e; --d-merged: #7a8ff0; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --d-prod: #69db7c; --d-staging: #4cc3d9; --d-merged: #8ea6ff; } }
-:root[data-theme="dark"] { --d-prod: #69db7c; --d-staging: #4cc3d9; --d-merged: #8ea6ff; }
+/* Delivery colours. Stages come from the delivery model; the colour follows the depth from the LAST
+   stage (d0, the most delivered, green), whatever the stages are called. Then code merged outside every
+   stage branch, then code not merged yet (PR open). */
+:root { --d-0: #1b7f37; --d-1: #2b8a9e; --d-2: #3b82d9; --d-3: #5f3dc4; --d-merged: #8793b8; --d-open: #c2255c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --d-0: #69db7c; --d-1: #4cc3d9; --d-2: #74a7ff; --d-3: #9775fa; --d-merged: #a3adcf; --d-open: #f783ac; } }
+:root[data-theme="dark"] { --d-0: #69db7c; --d-1: #4cc3d9; --d-2: #74a7ff; --d-3: #9775fa; --d-merged: #a3adcf; --d-open: #f783ac; }
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--fg);
@@ -74,6 +76,11 @@ li { margin: 4px 0; }
 
 /* Dropdown filters */
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar input[type="search"] {
+  font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 12px; min-width: 200px; flex: 1 1 200px; max-width: 320px;
+}
+.toolbar input[type="search"]:focus-visible { border-color: var(--accent); }
 .toolbar .count { margin-left: auto; color: var(--muted); font-size: 12px; }
 details.dd { position: relative; }
 details.dd > summary {
@@ -122,13 +129,15 @@ td.id { white-space: nowrap; }
 .ov-bar span { display: block; height: 100%; }
 .ov-note { grid-column: 2; color: var(--muted); font-size: 12px; }
 @media (max-width: 600px) { .ov-row { grid-template-columns: 1fr; } .ov-note { grid-column: 1; } }
-.c-prod { background: var(--d-prod); } .c-staging { background: var(--d-staging); } .c-merged { background: var(--d-merged); }
+.c-d0 { background: var(--d-0); } .c-d1 { background: var(--d-1); } .c-d2 { background: var(--d-2); } .c-d3 { background: var(--d-3); }
+.c-merged { background: var(--d-merged); } .c-open { background: var(--d-open); }
 .c-done { background: var(--s-done); opacity: .55; } .c-started { background: var(--s-started); } .c-todo { background: var(--s-todo); }
 .chart { width: 100%; height: auto; display: block; }
 .chart text { fill: var(--muted); font-size: 11px; }
 .badge { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; }
-.badge.prod { background: var(--d-prod); } .badge.staging { background: var(--d-staging); } .badge.merged { background: var(--d-merged); }
-.badge.open { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.badge.c-merged, .badge.c-open { color: #fff; }
+:root[data-theme="dark"] .badge { color: #15161a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .badge { color: #15161a; } }
 .prs { font-size: 12px; margin-left: 4px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -172,6 +181,7 @@ td.id { white-space: nowrap; }
     <div class="tabs" id="tabs" role="tablist" aria-label="Jalons"></div>
     <div class="panel">
       <div class="toolbar" id="toolbar">
+        <input type="search" id="q" placeholder="Rechercher (texte exact) dans ce jalon" aria-label="Rechercher dans les tickets affichés" autocomplete="off">
         <span id="dd-status"></span><span id="dd-type"></span><span id="dd-label"></span><span id="dd-deliv"></span>
         <span class="count" id="count"></span>
       </div>
@@ -194,6 +204,7 @@ td.id { white-space: nowrap; }
   </section>
 </main>
 
+<script type="application/json" id="delivery-model">__DELIVERY_MODEL__</script>
 <script type="application/json" id="payload">__PAYLOAD__</script>
 <script>
 (function () {
@@ -211,7 +222,23 @@ td.id { white-space: nowrap; }
     { key: 'label', title: 'Label', host: 'dd-label', of: function (n) { return n.labels.length ? n.labels : ['Sans label']; } }
   ];
   var DEL = P.delivery || { resolved: false, labels: {} };
-  var LEVEL_ORDER = ['none', 'open', 'merged', 'staging', 'prod'];
+  // Delivery model (declared by the project, embedded in the page): ordered stages + which ticket types produce code.
+  var MODEL = DEL.model || JSON.parse(document.getElementById('delivery-model').textContent);
+  var STAGES = MODEL.stages;
+  var CODE_TYPES = (MODEL.code_types || []).map(function (t) { return t.toLowerCase(); });
+  var STAGE_IDS = STAGES.map(function (s) { return s.id; });
+  // A ticket counts in the delivery figures when it carries a live PR, else when its type produces code
+  // (an untyped ticket follows model.untyped). A Question, a Proof or a Research without a PR never merges code.
+  function hasPr(n) { return !!(n.delivery && n.delivery.prs && n.delivery.prs.some(function (p) { return p.level; })); }
+  function isCode(n) {
+    if (hasPr(n) || (n.delivery && n.delivery.via === 'children')) return true;
+    return n.type ? CODE_TYPES.indexOf(n.type.toLowerCase()) >= 0 : MODEL.untyped !== 'other';
+  }
+  // Colour class of a level: stages by depth from the last one, then merged/open.
+  function lvClass(level) {
+    var i = STAGE_IDS.indexOf(level);
+    return i >= 0 ? 'c-d' + Math.min(3, STAGES.length - 1 - i) : 'c-' + level;
+  }
   FILTERS.push({ key: 'deliv', title: 'Livraison', host: 'dd-deliv', hidden: function () { return !DEL.resolved; },
     of: function (n) { return [n.delivery ? (DEL.labels[n.delivery.level] || n.delivery.level) : 'Inconnue']; } });
   state.off.deliv = [];
@@ -254,33 +281,41 @@ td.id { white-space: nowrap; }
   document.getElementById('prose-at').textContent = 'Analyse du ' + proseAt();
 
   // Bucket of a ticket for the overview: delivery facts first (when resolved), else Linear's own state.
-  var BUCKETS = [['prod', 'En prod'], ['staging', 'En staging'], ['merged', 'Mergé (hors staging)'],
-    ['done', 'Terminé, sans code livré'], ['started', 'En cours'], ['todo', 'À faire']];
+  // Buckets, most delivered first: the stages (last to first), merged elsewhere, PR open, done without code, started, to do.
+  function buckets() {
+    var b = STAGES.slice().reverse().map(function (st) { return [st.id, st.label, lvClass(st.id)]; });
+    if (DEL.resolved) b.push(['merged', DEL.labels.merged, 'c-merged'], ['open', DEL.labels.open, 'c-open']);
+    return b.concat([['done', 'Terminé, sans code livré', 'c-done'], ['started', 'En cours', 'c-started'], ['todo', 'À faire', 'c-todo']]);
+  }
   function bucketOf(n) {
-    var lv = n.delivery && n.delivery.level;
-    if (lv === 'prod' || lv === 'staging' || lv === 'merged') return lv;
+    var lv = DEL.resolved && n.delivery && n.delivery.level;
+    if (lv && lv !== 'none') return lv;
     if (n.state === 'completed') return 'done';
     return n.state === 'started' ? 'started' : 'todo';
   }
   function renderOverview() {
-    var used = DEL.resolved ? BUCKETS : BUCKETS.filter(function (b) { return ['prod', 'staging', 'merged'].indexOf(b[0]) < 0; });
-    document.getElementById('ov-legend').innerHTML = used.map(function (b) { return '<span><i class="c-' + b[0] + '"></i>' + b[1] + '</span>'; }).join('');
+    var used = buckets();
+    document.getElementById('ov-legend').innerHTML = used.map(function (b) { return '<span><i class="' + b[2] + '"></i>' + esc(b[1]) + '</span>'; }).join('');
     document.getElementById('ov').innerHTML = [ALL].concat(MS).map(function (t) {
-      var list = rows.filter(function (r) { return inTab(r, t) && CLOSED.slice(1).indexOf(r.state) < 0; });
+      var inT = rows.filter(function (r) { return inTab(r, t) && CLOSED.slice(1).indexOf(r.state) < 0; });
+      var list = inT.filter(isCode), other = inT.length - list.length;
       if (!list.length) return '';
       var c = {}; list.forEach(function (r) { var b = bucketOf(r); c[b] = (c[b] || 0) + 1; });
       var segs = used.map(function (b) {
-        return c[b[0]] ? '<span class="c-' + b[0] + '" style="width:' + (100 * c[b[0]] / list.length) + '%" title="' + b[1] + ' : ' + c[b[0]] + '"></span>' : '';
+        return c[b[0]] ? '<span class="' + b[2] + '" style="width:' + (100 * c[b[0]] / list.length) + '%" title="' + esc(b[1]) + ' : ' + c[b[0]] + '"></span>' : '';
       }).join('');
       var note = used.filter(function (b) { return c[b[0]]; }).map(function (b) { return b[1].toLowerCase() + ' ' + c[b[0]]; }).join(' · ');
       return '<button type="button" class="ov-row" data-tab="' + esc(t) + '"><span class="ov-name">' + esc(t === ALL ? 'Tous les jalons' : t)
-        + '<small>' + list.length + ' ticket(s) hors annulés</small></span><span class="ov-bar">' + segs + '</span><span class="ov-note">' + esc(note) + '</span></button>';
+        + '<small>' + list.length + ' ticket(s) de code' + (other ? ' · ' + other + ' hors code non compté(s)' : '') + '</small></span><span class="ov-bar">' + segs + '</span><span class="ov-note">' + esc(note) + '</span></button>';
     }).join('');
+    var rule = STAGES.map(function (st) {
+      return '« ' + st.label + ' » = ' + st.branches.join(' ou ') + (st.tag ? ' + tag ' + st.tag : '');
+    }).join(' ; ');
     document.getElementById('ov-src').textContent = DEL.resolved
-      ? 'Livraison lue dans Bitbucket le ' + new Date(DEL.resolved_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
-        + ' : staging = branche « ' + DEL.branches.staging + ' », prod = branche « ' + DEL.branches.prod
-        + ' ». Un ticket est livré quand toutes ses PR actives le sont ; non rafraîchie en live.'
-      : 'Livraison (staging, prod) non résolue dans cet instantané : pas d\'accès Bitbucket au moment de la génération.';
+      ? 'Livraison lue sur les dépôts Git le ' + new Date(DEL.resolved_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+        + ' : ' + rule + '. Un ticket est livré quand toutes ses PR actives le sont ; un ticket sans PR propre prend le niveau le plus bas de ses sous-tickets de code (un sous-ticket de code sans PR le laisse non livré) ; non rafraîchie en live. Comptés : tickets de type '
+        + MODEL.code_types.join(', ') + ' et tout ticket ayant une PR ou des sous-tickets de code.'
+      : 'Livraison non résolue dans cet instantané : aucun accès Git (Bitbucket, GitHub) au moment de la génération. Règle déclarée : ' + rule + '.';
   }
   function renderActivity() {
     var A = P.activity || [], card = document.getElementById('act-card');
@@ -323,6 +358,15 @@ td.id { white-space: nowrap; }
     document.getElementById('cr-body').innerHTML = h.join('');
   }
 
+  // Strict search: the typed text must appear as-is (case-insensitive substring, no fuzzy matching)
+  // somewhere in the ticket's text. Scope = the selected tab: every milestone on "Tous les jalons".
+  var query = '';
+  function haystack(n) {
+    var parts = [n.id, n.title, n.assignee];
+    ((n.delivery && n.delivery.prs) || []).forEach(function (p) { parts.push('#' + p.id, p.repo); });
+    return parts.filter(Boolean).join('\n').toLowerCase();
+  }
+  function matches(n) { return !query || haystack(n).indexOf(query) >= 0; }
   function inTab(n, tab) { return tab === ALL || (n.milestone || NO_MS) === tab; }
   function passes(n) {
     return FILTERS.every(function (f) {
@@ -365,11 +409,12 @@ td.id { white-space: nowrap; }
 
   function renderPanel() {
     var tabRows = rows.filter(function (r) { return inTab(r, state.tab); });
-    var shown = tabRows.filter(passes).sort(function (a, b) {
+    var shown = tabRows.filter(passes).filter(matches).sort(function (a, b) {
       return (ORDER[a.state] - ORDER[b.state]) || a.id.localeCompare(b.id, undefined, { numeric: true });
     });
     var all = state.tab === ALL;
     document.getElementById('ms-name').textContent = all ? 'Tous les jalons' : state.tab;
+    document.getElementById('q').placeholder = all ? 'Rechercher (texte exact) dans tous les jalons' : 'Rechercher (texte exact) dans ce jalon';
     var note = all ? '' : ((N.milestones || {})[state.tab] || '');
     var noteEl = document.getElementById('ms-note');
     noteEl.textContent = note; noteEl.hidden = !note;
@@ -381,23 +426,28 @@ td.id { white-space: nowrap; }
     document.getElementById('bar-txt').textContent = done + ' terminés sur ' + base + ' (hors annulés) · ' + pct + ' %';
     document.getElementById('kpis').innerHTML = [
       ['Terminés', done], ['En cours', count(['started'])], ['À faire', count(['unstarted', 'backlog', 'triage'])], ['Annulés ou doublons', dropped]
-    ].concat(DEL.resolved ? [['En staging', shown.filter(function (n) { return n.delivery && n.delivery.level === 'staging'; }).length],
-      ['En prod', shown.filter(function (n) { return n.delivery && n.delivery.level === 'prod'; }).length]] : []).map(function (k) { return '<div class="kpi"><span class="muted">' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('');
+    ].concat(DEL.resolved ? STAGES.map(function (st) {
+      return [st.label, shown.filter(function (n) { return n.delivery && n.delivery.level === st.id; }).length];
+    }) : []).map(function (k) { return '<div class="kpi"><span class="muted">' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('');
 
     document.getElementById('rows').innerHTML = shown.map(function (n) {
       return '<tr><td class="id">' + link(n.id) + '</td><td>' + esc(n.title) + '</td><td><span class="dot ' + esc(n.state) + '"></span>'
         + esc(n.state_name || '') + '</td><td>' + esc(n.type || '—') + '</td><td>' + esc(n.assignee || '—') + '</td>' + (DEL.resolved ? '<td>' + deliveryCell(n) + '</td>' : '') + '</tr>';
-    }).join('') || '<tr><td colspan="6" class="muted">Aucun ticket pour ces filtres.</td></tr>';
+    }).join('') || '<tr><td colspan="6" class="muted">Aucun ticket pour ces filtres' + (query ? ' et cette recherche' : '') + '.</td></tr>';
     document.getElementById('count').textContent = shown.length + ' ticket(s) affiché(s) sur ' + tabRows.length;
   }
 
   function deliveryCell(n) {
     var d = n.delivery;
-    if (!d || d.level === 'none') return '<span class="muted">—</span>';
+    if (!d || d.level === 'none') return '<span class="muted">' + (isCode(n) ? '—' : 'hors code') + '</span>';
+    if (d.via === 'children') {
+      return '<span class="badge ' + lvClass(d.level) + '">' + esc(DEL.labels[d.level] || d.level) + (d.partial ? ' ◐' : '')
+        + '</span><span class="prs muted">via ' + (d.children || []).length + ' sous-ticket(s)</span>';
+    }
     var prs = d.prs.filter(function (p) { return p.level; }).map(function (p) {
       return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + esc(p.repo + ' → ' + (p.dest || '?')) + '">#' + p.id + '</a>';
     }).join(' ');
-    return '<span class="badge ' + esc(d.level) + '">' + esc(DEL.labels[d.level] || d.level) + (d.partial ? ' ◐' : '') + '</span><span class="prs">' + prs + '</span>';
+    return '<span class="badge ' + lvClass(d.level) + '">' + esc(DEL.labels[d.level] || d.level) + (d.partial ? ' ◐' : '') + '</span><span class="prs">' + prs + '</span>';
   }
   document.getElementById('th-deliv').hidden = !DEL.resolved;
 
@@ -428,6 +478,9 @@ td.id { white-space: nowrap; }
       if (!el.checked && i < 0) off.push(v);
     } else return;
     save(); renderFilters(); renderPanel();
+  });
+  document.getElementById('q').addEventListener('input', function (e) {
+    query = e.target.value.trim().toLowerCase(); renderPanel();
   });
   document.addEventListener('click', function (e) {   // a click outside closes the open dropdown
     document.querySelectorAll('details.dd[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
