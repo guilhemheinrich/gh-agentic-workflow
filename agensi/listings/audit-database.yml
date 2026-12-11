@@ -1,0 +1,19 @@
+# Listing sheet for the Agensi upload form. Rules (checked by the builder):
+# title <= 60 chars and not kebab-case, summary <= 300 chars, >= 3 features,
+# no http(s) URLs anywhere in the text.
+title: "Database Audit: Integrity and ORM Leaks"
+summary: >-
+  Read-only audit of a PostgreSQL database for missing foreign keys, polymorphic
+  associations and business rules that live only in the ORM. Runs 54 catalog
+  checks in Docker and produces a stand-alone report with remediation SQL.
+category: Code Quality
+tags: [database, postgresql, sql, orm, audit, schema, security]
+features:
+  - "54 read-only catalog checks with JSON or markdown output"
+  - "Finds polymorphic associations by convention (id plus type column, no foreign key)"
+  - "Detects missing foreign keys, orphan rows, enums as free text and money stored as float"
+  - "Covers indexes, bloat, sequences, backups, migration safety, roles, grants and RLS"
+  - "Docker-only: nothing to install on the host, and the session is read-only"
+  - "Ships ORM grep patterns, remediation SQL and a stand-alone report template"
+price: 0
+license: MIT

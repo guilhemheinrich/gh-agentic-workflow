@@ -11,3 +11,6 @@ __pycache__/
 
 # Local settings of the Docker watchers (host paths; never commit)
 scripts/watchers-docker/.env
+
+# Agensi packages (scripts/agensi-pack)
+/dist-agensi/

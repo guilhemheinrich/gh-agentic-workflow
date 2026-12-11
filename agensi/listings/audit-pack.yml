@@ -1,0 +1,15 @@
+# Stub listing for the audit pack (disabled in packages.yml until the other
+# audit skills are reviewed for Agensi).
+title: "Audit Pack: Database, Security, Frontend, Infra"
+summary: >-
+  Four audit skills in one bundle: database integrity, application security,
+  frontend quality and infrastructure review. Each skill gathers evidence first
+  and reports findings with the proof attached.
+category: Code Quality
+tags: [audit, database, security, frontend, infrastructure]
+features:
+  - "Database audit: integrity, ORM leaks and operations"
+  - "Security audit with evidence for every finding"
+  - "Frontend and infrastructure audits in the same bundle"
+price: 0
+license: MIT

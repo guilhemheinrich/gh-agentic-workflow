@@ -1,0 +1,20 @@
+# Skills packaged for manual upload to the Agensi marketplace.
+# Build with: npm run build:agensi   (see scripts/agensi-pack/README.md)
+packages:
+  - id: audit-database
+    kind: skill          # skill | pack
+    listing: agensi/listings/audit-database.yml
+    skills: [audit-database]
+    enabled: true
+  - id: audit-pack
+    kind: pack
+    listing: agensi/listings/audit-pack.yml
+    skills: [audit-database, audit-security, audit-frontend, audit-infra]
+    enabled: false
+
+# Per-skill adaptations, applied to a staged copy only (sources are never modified):
+#   <skill>:
+#     exclude: [globs relative to the skill folder, e.g. "fixtures/**"]
+#     overlay: directory (relative to the repo root) copied over the staged skill
+#     allowSecretPaths: [paths relative to the skill folder allowed to match a secret pattern]
+adaptations: {}
