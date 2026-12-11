@@ -373,17 +373,6 @@ assets:
     plugin: git-and-delivery
     bundles:
       - common
-  - path: commands/pilot.md
-    type: command
-    tags:
-      - workflow
-      - process
-    description: >-
-      Pilot-session helpers. `/pilot summary` reports where every child session stands: it verifies each child's claims
-      (PR state, worktree, tracker), closes the finished ones in the same turn, and answers with a fixed verdict table.
-      `/pilot help` lists the subcommands.
-    category: devx-and-agentic
-    plugin: agent-sessions
   - path: commands/pr-history.md
     type: command
     tags:
@@ -448,6 +437,16 @@ assets:
     description: Run the full Specify → Plan → Tasks pipeline in one shot, pausing if any step requires user input.
     category: workflows-and-processes
     plugin: speckit
+  - path: commands/summary.md
+    type: command
+    tags:
+      - workflow
+      - process
+    description: >-
+      Pilot-session status report. `/summary` reports where every child session stands: it verifies each child's claims
+      (PR state, worktree, tracker), closes the finished ones in the same turn, and answers with a fixed verdict table.
+    category: devx-and-agentic
+    plugin: agent-sessions
   - path: hooks/conversation-focus-prompt.sh
     type: hook
     tags:
