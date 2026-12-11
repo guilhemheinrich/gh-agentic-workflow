@@ -1,35 +1,24 @@
 ---
-name: pilot
+name: summary
 description: >-
-  Pilot-session helpers. `/agent-sessions:pilot summary` reports where every child session
+  Pilot-session status report. `/agent-sessions:summary` reports where every child session
   stands: it verifies each child's claims (PR state, worktree, tracker), closes
   the finished ones in the same turn, and answers with a fixed verdict table.
-  `/agent-sessions:pilot help` lists the subcommands.
 tags:
   - workflow
   - process
 ---
 
-# `/agent-sessions:pilot` — Helpers for a pilot session
+# `/agent-sessions:summary` — Child status report for a pilot session
 
 Goal: give the pilot (or the human steering it) one fixed gesture to see where
 the child sessions stand and to close the finished ones.
 
-Input: `$ARGUMENTS`.
-
-## Parse the arguments
-
-Read the first word of `$ARGUMENTS`:
-
-| First word | Action |
-|---|---|
-| empty, `help` | list the subcommands below (one line each), in the user's language |
-| `summary` | run the status report below |
-| anything else | not a subcommand: say so in one line, then list the subcommands |
+Input: none. Any text after `/agent-sessions:summary` is ignored.
 
 Reply in the user's language.
 
-## `/agent-sessions:pilot summary` — child status report and automatic closing
+## Child status report and automatic closing
 
 Run it without asking anything back, in one turn. Nothing is started, merged or
 sent by the report itself: it reads, archives the finished children and tells

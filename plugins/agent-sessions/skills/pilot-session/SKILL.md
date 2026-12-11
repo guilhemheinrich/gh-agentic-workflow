@@ -362,7 +362,7 @@ covers what the hook misses, and the hook covers what the pilot forgets.
 ### Status report on demand
 
 The on-demand child status report, with automatic closing of the finished
-children, is the slash command `/agent-sessions:pilot summary` (`commands/pilot.md`).
+children, is the slash command `/agent-sessions:summary` (`commands/summary.md`).
 Run it when the human asks where the children are; it applies the test above.
 
 ## 7. Anti-patterns
@@ -427,7 +427,7 @@ Docker command). Disable with `PILOT_REMINDER=0`.
 
 ## References
 
-- `commands/pilot.md` (the `/agent-sessions:pilot summary` command, outside this skill) —
+- `commands/summary.md` (the `/agent-sessions:summary` command, outside this skill) —
   collect steps, verdict vocabulary and output table of the on-demand child
   status report.
 - `references/harness-claude-desktop.md` — how Claude Desktop starts, wakes
