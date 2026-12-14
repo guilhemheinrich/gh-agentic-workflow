@@ -7,6 +7,35 @@ side without rewriting the text on the host side. Real case: modelo-broker-pa PR
 named `TT-4541` and its five children as bare keys, while `PR #620` next to them was a
 link, because Bitbucket links its own PRs and nothing else.
 
+## The other half: the PR must also be attached to the ticket (Resources)
+
+A link in the PR text points from the host to Linear. The reverse, the PR shown in
+the issue's **Resources** section (Linear's name for the issue attachments), is a
+separate fact, and it is mandatory for every PR that merges code for a ticket.
+
+- No workspace or user setting makes Resources appear: it shows as soon as the
+  issue has an attachment. The only related setting, Settings > Account > Code &
+  reviews > "Git attachment format" (Title or Title+Repository), changes only how
+  GitHub/GitLab attachments are labelled.
+- Linear's Git integrations (GitHub, GitLab) attach a PR/MR when the issue key is
+  in the branch name or the PR title, or when the description holds a magic word
+  plus key: `Fixes TT-123` (closing), `Refs`, `Part of`, `Contributes to`,
+  `Towards` (non-closing), `Related to` (reference only). Several issues:
+  `Fixes TT-1, TT-2`. Editing the title or description of an open PR links it
+  after the fact.
+- Closing words also drive status automations on merge. This workspace sets Done
+  itself (accepted by the receiving branch, pipeline green), so a leaf PR into a
+  feature branch should use `Refs`/`Part of`; for the integration PR into the
+  integration branch `Fixes` is fine if the team's Workflow automation matches
+  (check it).
+- When the integration is not installed for the host (a Bitbucket PR attached in
+  Resources was seen), or the attachment is missing after the PR is opened or
+  edited, attach it with the Linear MCP `create_attachment` (issue id, PR url,
+  title such as `PR #544`). Verify by reading the issue (`get_issue`, then
+  `get_attachment`).
+
+The two layers below concern the text on the host side only.
+
 Two layers, in this order:
 
 1. **The rule, always**: the agent writes the link itself,

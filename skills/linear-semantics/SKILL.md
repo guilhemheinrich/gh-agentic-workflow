@@ -18,7 +18,7 @@ description: >-
   "complexity", "complexité", "estimate", "split a ticket", "découper",
   "milestone", "feature", "proof ticket", "sub-issue proof", "preuve staging",
   "preuve prod", "Question or Blocker", "which model for this ticket",
-  "semantics.json".
+  "semantics.json", "Resources", "pull request", "attachment".
 license: Apache-2.0
 tags:
   - linear
@@ -94,10 +94,41 @@ simple feature is one leaf straight into `staging`. This is agent guidance,
 pipeline in the tracker); detail in
 [`references/ticket-types.md`](references/ticket-types.md#delivery-branches-and-when-a-dev-ticket-is-done).
 The pilot session applies it ([`pilot-session`](../pilot-session/SKILL.md)).
-The integration PR's description names its ticket and each merged sub-issue as
-a link, `[TT-NNNN](<issue url>)` with the issue's `url`, never a bare key: the
-Git host does not autolink Linear identifiers (per-repository autolink setup:
-[`linear-tracker/references/git-host-autolinks.md`](../linear-tracker/references/git-host-autolinks.md)).
+
+### Every PR is linked to its tickets, both ways
+
+Rules `pr-links-its-tickets` and `pr-attached-to-ticket-resources` in
+`generic.delivery`; the Git specifics are in `binding.delivery.pr_linking`.
+
+- **Description links, every PR (leaf and integration).** The description lists
+  each ticket the PR implements as `[TT-NNNN](<issue url>)` with the issue's
+  `url`, never a bare key: the Git host does not autolink Linear identifiers. The
+  integration PR also lists each merged sub-issue.
+- **Resources attachment, every PR.** The PR must show in the issue's
+  **Resources** section (Linear's name for the issue attachments, next to the
+  sub-issues). No workspace or user setting makes that section appear: it shows as
+  soon as the issue has an attachment. The only related setting, Settings >
+  Account > Code & reviews > "Git attachment format" (Title or Title+Repository),
+  changes only the label of GitHub/GitLab attachments. Linear's Git integration
+  attaches a PR when the issue key is in the branch name or the PR title, or when
+  the description holds a magic word plus key (`Fixes TT-1, TT-2`). For a leaf
+  whose PR targets a feature branch prefer a non-closing word (`Refs`, `Part of`,
+  `Contributes to`, `Towards`): closing words also drive status automations on
+  merge, while this workspace sets Done itself (accepted by the receiving branch,
+  pipeline green). For the integration PR into `staging`, `Fixes` is fine if the
+  team's Workflow automation matches; check it.
+- **Verify right after opening the PR**: read the issue (`get_issue`, then
+  `get_attachment`, or the issue's attachments if `get_issue` returns them). If the
+  PR is missing (integration not installed for the host, key left out), attach it
+  with `create_attachment` (issue id, PR url, title such as `PR #544`). A ticket
+  that ends in merged code with no PR attachment is not Done.
+
+Both directions are checked deterministically by
+[`linear-atlas/scripts/pr_link_check.py`](../linear-atlas/scripts/pr_link_check.py)
+(`pr` for a PR, `issues` for done tickets).
+
+Per-repository autolink setup and the two layers:
+[`linear-tracker/references/git-host-autolinks.md`](../linear-tracker/references/git-host-autolinks.md).
 
 ## Checking a project or a ticket against it
 
