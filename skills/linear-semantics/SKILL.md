@@ -99,6 +99,14 @@ a link, `[TT-NNNN](<issue url>)` with the issue's `url`, never a bare key: the
 Git host does not autolink Linear identifiers (per-repository autolink setup:
 [`linear-tracker/references/git-host-autolinks.md`](../linear-tracker/references/git-host-autolinks.md)).
 
+## Checking a project or a ticket against it
+
+`/linear-verify` runs the check of these rules (`linear_deps.py verify`, in `linear-atlas`) and lists the
+tickets that contradict them: a Done ticket still blocked by an open one, a Done parent with open
+sub-issues, a Proof not blocked by every dev ticket, a Bug without Technical tasks. Give it a project
+URL, or a ticket (`TT-123 --depth 2`: that ticket and what is within two blocking / parent hops); with
+no argument, a pilot session checks the project it is subscribed to. It reads, it never edits a ticket.
+
 ## Changing the vocabulary
 
 Edit `references/semantics.json` (or write a rules overlay with `linear_deps.py verify --init-rules`):
