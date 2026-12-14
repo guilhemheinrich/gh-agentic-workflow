@@ -1185,11 +1185,84 @@ STARTER_RULES = """{
 """
 
 
+ISSUE_REF_RE = re.compile(r"^(?:https?://linear\.app/([^/]+)/issue/)?([A-Za-z][A-Za-z0-9]*-\d+)(?:[/?#].*)?$")
+QUERY_ISSUE_PROJECT = "query($id: String!) { issue(id: $id) { identifier project { slugId url } } }"
+SESSION_ENV = ("LW_SESSION", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID")
+
+
+def parse_issue_ref(text):
+    """(workspace or None, IDENT) for `TT-123` or an issue URL; None for anything else."""
+    m = ISSUE_REF_RE.match(text.strip())
+    return (m.group(1), m.group(2).upper()) if m else None
+
+
+def issue_project(ident, api_url, workspace=None):
+    """(workspace, project slugId) of the project an issue belongs to."""
+    issue = gql(api_url, api_key(workspace), QUERY_ISSUE_PROJECT, {"id": ident}).get("issue")
+    if not issue:
+        raise SystemExit("error: Linear has no issue %s" % ident)
+    project = issue.get("project")
+    if not project:
+        raise SystemExit("error: %s belongs to no project: nothing to verify" % ident)
+    m = PROJECT_URL_RE.match(project.get("url") or "")
+    return (m.group(1) if m else workspace), project["slugId"]
+
+
+def session_subscription(session):
+    """(kind, target, workspace) of the first open `lw` subscription of a session, project before issue."""
+    import subprocess
+    lw = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lw")
+    res = subprocess.run([sys.executable, lw, "list", "--session", session, "--json"], capture_output=True, text=True)
+    if res.returncode != 0:
+        raise SystemExit("error: lw list failed: %s" % (res.stderr.strip() or res.stdout.strip()))
+    rows = json.loads(res.stdout or "[]")
+    for kind in ("project", "issue"):
+        for r in rows:
+            if r.get("kind") == kind:
+                return kind, r["target"], r.get("workspace")
+    return None
+
+
+def neighborhood(graph, seed, depth):
+    """Identifiers within `depth` hops of `seed` (None = whole connected component), over the blocking
+    links (both ways) and the parent / sub-issue links, outside issues included."""
+    near = defaultdict(set)
+    for n in graph["nodes"]:
+        me = n["identifier"]
+        for other in list(n.get("blocked_by") or []) + list(n.get("blocks") or []) + ([n["parent"]] if n.get("parent") else []):
+            near[me].add(other)
+            near[other].add(me)
+    if seed not in {n["identifier"] for n in graph["nodes"]}:
+        raise SystemExit("error: %s is not in this project's graph" % seed)
+    seen, frontier, hops = {seed}, {seed}, 0
+    while frontier and (depth is None or hops < depth):
+        frontier = {o for x in frontier for o in near[x]} - seen
+        seen |= frontier
+        hops += 1
+    return seen
+
+
+def restrict_verdicts(verdicts, keep):
+    """The same verdicts, reduced to the issues in `keep` (rules are still judged on the whole project)."""
+    for v in verdicts:
+        v.checked = [n for n in v.checked if n["identifier"] in keep]
+        v.fail = [(n, why) for n, why in v.fail if n["identifier"] in keep]
+        v.unknown = [(n, why) for n, why in v.unknown if n["identifier"] in keep]
+    return verdicts
+
+
 def verify_main(argv):
     ap = argparse.ArgumentParser(
         prog="linear_deps.py verify",
         description="Run every rule of the semantic model (linear-semantics/references/semantics.json) against an exported graph, offline.")
-    ap.add_argument("graph", nargs="?", help="JSON written by --json-out, or a Linear project URL (fetched live, LINEAR_API_KEY)")
+    ap.add_argument("graph", nargs="?", help="JSON written by --json-out, a Linear project URL, an issue (TT-123 or its URL: its project is fetched and only the issue and its neighbours are reported), fetched live with LINEAR_API_KEY; "
+                                             "omitted: the project of --session's `lw` subscription")
+    ap.add_argument("--depth", default=None, metavar="N|all",
+                    help="with an issue: how many blocking / parent links away to report (default 1; `all` = the whole connected graph)")
+    ap.add_argument("--issue", default=None, metavar="TT-123",
+                    help="report only this issue and its neighbours (rules are still judged on the whole project); works with any target, a graph JSON included")
+    ap.add_argument("--session", default=None, metavar="ID",
+                    help="agent session whose `lw` subscription names the project to verify when no target is given (default: $%s)" % ", $".join(SESSION_ENV))
     ap.add_argument("--semantics", default=DEFAULT_SEMANTICS, metavar="FILE", help="semantic model (default: linear-semantics/references/semantics.json)")
     ap.add_argument("--rules", action="append", default=[], metavar="FILE",
                     help="your own rules file, merged onto the model (repeatable; %s is read when present)" % LOCAL_RULES)
@@ -1209,21 +1282,45 @@ def verify_main(argv):
             fh.write(STARTER_RULES)
         print("wrote %s" % args.init_rules)
         return 0
-    if not args.graph:
-        ap.error("a graph JSON or a project URL is required")
     overlays = list(args.rules) + ([LOCAL_RULES] if os.path.isfile(LOCAL_RULES) and LOCAL_RULES not in args.rules else [])
     model = load_semantics(args.semantics, overlays)
-    if re.match(r"https?://", args.graph):
-        workspace, slug = parse_project_url(args.graph)
-        data = fetch_live(slug, args.api_url, descriptions=True, workspace=workspace)
-        graph = build_export(data, args.graph.strip(), workspace)
+    target, seed, workspace, slug = args.graph, None, None, None
+    if not target:
+        session = args.session or next((os.environ[k] for k in SESSION_ENV if os.environ.get(k)), None)
+        sub = session_subscription(session) if session else None
+        if not sub:
+            ap.error("no target: give a project URL, an issue (TT-123) or a graph JSON, or run inside a session subscribed to a project (`lw subscribe`)")
+        kind, ref, workspace = sub
+        if kind == "project":
+            slug = ref
+        else:
+            seed = parse_issue_ref(ref)[1]
+            workspace, slug = issue_project(seed, args.api_url, workspace)
+    elif os.path.isfile(target):
+        graph = load_json(target)
+    elif parse_issue_ref(target):
+        workspace, seed = parse_issue_ref(target)
+        workspace, slug = issue_project(seed, args.api_url, workspace)
+    elif re.match(r"https?://", target):
+        workspace, slug = parse_project_url(target)
     else:
-        graph = load_json(args.graph)
+        raise SystemExit("error: %s is not a file, a project URL or an issue" % target)
+    if slug:
+        data = fetch_live(slug, args.api_url, descriptions=True, workspace=workspace)
+        graph = build_export(data, "https://linear.app/%s/project/%s" % (workspace or "-", slug), workspace)
+    if args.issue:
+        seed = args.issue.strip().upper()
+    if seed is None and args.depth is not None:
+        ap.error("--depth goes with an issue target")
+    depth = None if args.depth == "all" else int(args.depth or 1)
+    keep = neighborhood(graph, seed, depth) if seed else None
     known = {r["id"] for r in model["generic"]["rules"]}
     bad = sorted(set(args.rule or []) - known)
     if bad:
         raise SystemExit("error: unknown rule id(s) %s; known: %s" % (", ".join(bad), ", ".join(sorted(known))))
     verdicts = verify_graph(model, graph, args.rule, args.open_only)
+    if keep is not None:
+        restrict_verdicts(verdicts, keep)
     fails = sum(1 for v in verdicts if v.fail and not v.warns)
     warns = sum(1 for v in verdicts if v.fail and v.warns)
     unknowns = sum(1 for v in verdicts if not v.fail and v.unknown)
@@ -1234,11 +1331,14 @@ def verify_main(argv):
                  for v in verdicts for label, items in (("WARN" if v.warns else "FAIL", v.fail), ("UNKNOWN", v.unknown)) for n, why in items]
         found.sort(key=lambda f: (f["rule"], sort_key(f["issue"]), f["status"]))
         json.dump({"semantics": args.semantics, "rules_files": overlays, "inconsistencies": found,
-                   "reports": build_reports(model, graph)},
+                   "scope": None if keep is None else {"issue": seed, "depth": depth, "issues": sorted(keep, key=sort_key)},
+                   "reports": [] if keep is not None else build_reports(model, graph)},
                   sys.stdout, indent=1, ensure_ascii=False)
         print()
         return code
     print("model: %s%s" % (args.semantics, "".join("  +  " + o for o in overlays)))
+    if keep is not None:
+        print("scope: %s and its neighbours within %s hop(s): %d issue(s)" % (seed, "any number of" if depth is None else depth, len(keep)))
     for v in verdicts:
         print("%-7s %s  (%d checked, %d %s, %d unknown)  %s" % (
             v.status, v.rule["id"], len(v.checked), len(v.fail), "warn" if v.warns else "fail", len(v.unknown), v.rule.get("text", "")))
@@ -1248,7 +1348,7 @@ def verify_main(argv):
     print("%d rule(s): %d pass, %d warn, %d fail, %d unknown, %d n/a" % (
         len(verdicts), sum(v.status == "PASS" for v in verdicts), warns, fails, unknowns, sum(v.status == "N/A" for v in verdicts)))
     glyph = {"done": "✔", "pending": "⧗", "none": "-"}
-    for rp in build_reports(model, graph):
+    for rp in ([] if keep is not None else build_reports(model, graph)):
         print("\nreport %s  %s" % (rp["id"], rp["text"]))
         for row in rp["rows"]:
             print("  %-48s %s" % (row["grouping"][:48], "   ".join(

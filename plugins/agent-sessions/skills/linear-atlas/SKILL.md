@@ -343,6 +343,16 @@ docker run --rm -e LINEAR_API_KEY -v "$PWD":/work -w /work python:3.12-slim \
   --semantics .claude/linear/semantics.json --json --exit-zero
 ```
 
+**Targets.** The positional argument is, in turn: a graph JSON file, a project URL, or a ticket
+(`TT-123` or its URL). A ticket makes `verify` fetch the project the ticket belongs to, judge
+every rule on the whole project, and report only the ticket and its neighbours: `--depth N`
+(default 1, `all` for the whole connected graph) counts hops over the blocking links (both ways) and
+the parent / sub-issue links; `--issue TT-123` does the same on any target, a JSON file included.
+With **no target**, `--session ID` (or `$LW_SESSION`) takes the project of that session's open `lw`
+subscription (a ticket subscription gives the ticket and its project), which is how a pilot session
+attached to a project checks its own project; with no subscription it stops and asks for a target.
+The `/agent-sessions:linear-verify` command wraps this.
+
 `--json` prints a sorted list of `{rule, status, issue, state, title, reason}`; the same
 input always gives the same bytes. Without it, one line per rule (`PASS`, `FAIL`,
 `UNKNOWN`, `N/A`) then the offending issues, under a `model:` header naming the files

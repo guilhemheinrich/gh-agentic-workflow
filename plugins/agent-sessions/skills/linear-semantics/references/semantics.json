@@ -273,6 +273,20 @@
         "text": "A top-level Proof that is Done has all its sub-issue Proofs Done."
       },
       {
+        "id": "closed-needs-closed-blockers",
+        "rule": "closed-requires-blockers-closed",
+        "subject": "*",
+        "objects": "*",
+        "source": "ticket-types.md#labels",
+        "text": "A ticket that is Done or Canceled has no blocker that is still open: a blocker is closed before what it blocks."
+      },
+      {
+        "id": "closed-parent-needs-closed-children",
+        "rule": "closed-requires-children-closed",
+        "subject": "*",
+        "text": "A ticket that is Done has all its sub-issues closed (a Bug fixed by open Technical tasks is not Done)."
+      },
+      {
         "id": "addressee-on-waiting",
         "rule": "attribute-required",
         "subject": "@waiting",
