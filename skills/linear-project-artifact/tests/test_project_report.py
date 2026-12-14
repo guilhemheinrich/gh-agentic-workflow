@@ -128,6 +128,16 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(self.levels([4])["level"], "open")
         self.assertEqual(self.levels([])["level"], "none")
 
+    def test_per_repository_override_changes_what_a_stage_means(self):
+        raw = project_report.parse_envs(["staging=staging", "prod=main"])
+        # PR 3 is contained in main; for repo "repo" prod is redefined as a branch that does not hold it.
+        over = dict(raw, repos={"repo": {"prod": {"branches": ["release"]}}})
+        model = delivery.normalize_model(over)
+        self.assertEqual(delivery.ticket_delivery([pr(3)], clients(), model)["level"], "staging")
+        self.assertEqual(delivery.ticket_delivery([pr(3)], clients(), self.model())["level"], "prod")
+        with self.assertRaises(ValueError):
+            delivery.normalize_model(dict(raw, repos={"repo": {"nope": {}}}))
+
     def test_declined_pr_is_ignored_and_lowest_pr_wins(self):
         self.assertEqual(self.levels([5])["level"], "none")
         both = self.levels([3, 2, 5])
