@@ -127,6 +127,13 @@ ignored. A code child with no PR counts as "none", and "none" propagates up: the
 delivered, never optimistically so. The rollup is recursive. In `extras`, such a delivery carries
 `"via": "children"` and `"children": [ids]`, and its `prs` stay empty (the page shows "via N sous-ticket(s)").
 
+**Several repositories.** A project that spans two repos (calendar and mail-manager) shares one set of
+stages, so levels compare across repos. When a repo reaches a stage differently, add `repos` to the
+model: `{"repos": {"modelo-mail-manager": {"prod": {"branches": ["release"], "tag": "v*"}}}}` (key is
+`repo` or `owner/repo`; only existing stage ids; only `branches`/`tag` are overridden). Each PR link on
+the page is prefixed with its repo (`calendar#186`). A ticket only shows a PR if one is **attached in
+Linear**: a PR named in a title alone is invisible, so attach it (`save_issue links`) when opening it.
+
 Three real shapes, from the sentences users gave:
 
 | Project | Model |

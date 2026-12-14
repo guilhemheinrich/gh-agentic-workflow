@@ -92,7 +92,28 @@ def normalize_model(raw):
         clean.append({k: v for k, v in (("id", sid), ("label", label), ("branches", branches), ("tag", tag)) if v is not None})
     if errors:
         raise ValueError("\n".join(errors))
-    return {"format": MODEL_FORMAT, "code_types": code_types, "untyped": untyped, "stages": clean}
+    out = {"format": MODEL_FORMAT, "code_types": code_types, "untyped": untyped, "stages": clean}
+    repos = raw.get("repos")
+    if repos is not None:
+        if not isinstance(repos, dict):
+            raise ValueError("repos must map a repository name to per-stage overrides")
+        ids = {c["id"] for c in clean}
+        for name, ov in repos.items():
+            if not isinstance(ov, dict) or not all(k in ids and isinstance(v, dict) for k, v in ov.items()):
+                raise ValueError("repos[%s] must map existing stage ids to {branches, tag} objects" % name)
+        out["repos"] = repos
+    return out
+
+
+def stages_for(model, ref):
+    """The model's stages, with the per-repository override (model["repos"][<repo or owner/repo>]) applied.
+
+    Stage ids and order stay global so levels compare across repositories; only the branches
+    and tag that mean "reached" change. Made-up example: mail-manager releases from `release`
+    instead of `main` -> {"repos": {"modelo-mail-manager": {"prod": {"branches": ["release"]}}}}."""
+    repos = model.get("repos") or {}
+    ov = repos.get("%s/%s" % ref) or repos.get(ref[1]) or {}
+    return [dict(st, **ov.get(st["id"], {})) for st in model["stages"]]
 
 
 def levels_of(model):
@@ -381,7 +402,7 @@ def pr_level(pr, clients, model):
         if not commit:
             return dict(entry, level="merged", note="merged without a merge commit; branches not checked")
         level = "merged"
-        for stage in model["stages"]:                # ascending: the highest hit wins
+        for stage in stages_for(model, ref):         # ascending: the highest hit wins
             if stage_reached(provider, ref, commit, stage):
                 level = stage["id"]
     except ProviderUnavailable as exc:

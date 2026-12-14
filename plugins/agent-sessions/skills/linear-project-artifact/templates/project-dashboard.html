@@ -445,7 +445,7 @@ td.id { white-space: nowrap; }
         + '</span><span class="prs muted">via ' + (d.children || []).length + ' sous-ticket(s)</span>';
     }
     var prs = d.prs.filter(function (p) { return p.level; }).map(function (p) {
-      return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + esc(p.repo + ' → ' + (p.dest || '?')) + '">#' + p.id + '</a>';
+      return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + esc(p.repo + ' → ' + (p.dest || '?')) + '">' + esc(p.repo.split('/').pop().replace(/^modelo-/, '')) + '#' + p.id + '</a>';
     }).join(' ');
     return '<span class="badge ' + lvClass(d.level) + '">' + esc(DEL.labels[d.level] || d.level) + (d.partial ? ' ◐' : '') + '</span><span class="prs">' + prs + '</span>';
   }
