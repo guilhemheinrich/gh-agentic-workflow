@@ -400,6 +400,16 @@
           "text": "The Staging Proof of a feature starts once its integration task is Done, i.e. once the feature is on the integration branch and its deploy is up. The existing rule proof-blocked-by-whole-feature already makes the Proof wait for every dev ticket, the integration task included."
         },
         {
+          "id": "pr-links-its-tickets",
+          "enforced_by": "script",
+          "text": "Every PR that merges code for a ticket, leaf or integration, lists each ticket it implements in its description as a markdown link `[TT-NNNN](<issue url>)` with the issue's `url`, never a bare key. The integration PR also lists each merged sub-issue. The check is deterministic: `linear-atlas/scripts/pr_link_check.py pr`."
+        },
+        {
+          "id": "pr-attached-to-ticket-resources",
+          "enforced_by": "script",
+          "text": "The same PR must appear in the Resources of each such ticket (the issue's attachments): put the issue key in the branch name or PR title, or a magic word plus key in the description. Verify right after opening the PR by reading the issue (`get_issue` then `get_attachment`, or the issue's attachments if `get_issue` returns them), and fall back to `create_attachment` when it is missing. A ticket that ends in merged code with no PR attachment is not Done. The check is deterministic: `linear-atlas/scripts/pr_link_check.py` (`pr` for the PR side, `issues` for done tickets)."
+        },
+        {
           "id": "simple-feature-no-feature-branch",
           "enforced_by": "agent",
           "text": "A feature small enough to be one leaf task has no feature branch: that task merges into the integration branch and is Done when that merge is green."
@@ -530,6 +540,16 @@
       "done_when_merged_into": {
         "leaf": "parent integration task's branch (or the integration branch when it has no parent)",
         "integration_task": "integration_branch"
+      },
+      "pr_linking": {
+        "resources_section": "The Resources section of an issue lists its attachments. No setting makes it appear: it shows as soon as the issue has an attachment. The only related setting (Settings > Account > Code & reviews > Git attachment format) changes the label of GitHub/GitLab attachments, not their presence.",
+        "branch_or_title_key": "Issue key in the branch name or the PR title attaches the PR through the Git integration (GitHub, GitLab).",
+        "magic_words": {
+          "contributing": ["Refs", "Part of", "Contributes to", "Towards"],
+          "closing": ["Fixes", "Closes"],
+          "reference_only": ["Related to"]
+        },
+        "fallback_tool": "create_attachment"
       }
     }
   }

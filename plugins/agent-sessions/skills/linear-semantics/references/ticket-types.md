@@ -250,6 +250,16 @@ staging  ◀── ONE merge ──  feature/tt-210-deposit-files        branch 
    `staging` and is Done when that merge is green.
 7. The Staging Proof starts when the integration task is Done (it is already
    blocked by it through `proof-blocked-by-whole-feature`).
+8. **Every PR links its tickets** (`pr-links-its-tickets`): leaf or integration,
+   its description lists each ticket it implements as `[TT-NNNN](<issue url>)`,
+   never a bare key; the integration PR also lists each merged sub-issue.
+9. **Every PR is attached to its tickets** (`pr-attached-to-ticket-resources`):
+   it appears in the Resources of each ticket (the issue attachments; no setting,
+   it shows once there is an attachment), through the issue key in the branch name
+   or PR title or a magic word in the description (`Refs`/`Part of` for a leaf,
+   `Fixes` for the integration PR if the team automation matches). Verify after
+   opening; fall back to `create_attachment`. Merged code with no PR attachment is
+   not Done.
 
 The same shape applies to a Technical task split because it is above complexity 3:
 its sub-issues are leaves, it is the integration task, its branch merges once.

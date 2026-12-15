@@ -463,6 +463,43 @@ state rule `done-proof-needs-done-change` passes on all (13 Proofs, no false ala
 **Hook.** `verify` is hook-ready as it stands (one command, `--json`, `--exit-zero`). A
 wrapper hook is not shipped yet (see `specs/GRIEVANCES.md`).
 
+### PR <-> ticket link check — `pr_link_check.py`
+
+A deterministic check of the delivery rules `pr-links-its-tickets` and
+`pr-attached-to-ticket-resources` (see `linear-semantics`), in both directions.
+
+```
+python pr_link_check.py pr --pr-json pr.json [--retries 5 --wait 20]   # or: --pr <url|number> [--repo o/r]
+python pr_link_check.py issues --issues TT-1 TT-2                      # or: --project <project url> [--states completed]
+```
+
+- `pr` collects the issue keys of a PR (branch, title, body outside code fences, `Refs:` / `Part of:` /
+  `Fixes:` commit trailers). For each `Technical task` or `Bug` (`--types` overrides) it requires a
+  markdown link `[KEY](<linear issue url>)` in the PR body (`pr-body-lacks-link`) and the PR URL among the
+  issue's attachments (`issue-lacks-pr-attachment`, with "only in description" when the URL is merely
+  written there). A Bug with Technical-task children is exempt from the attachment check. Other types are
+  listed as skipped. `--pr-json` takes a `gh pr view --json title,body,headRefName,url,commits` document;
+  `--pr` shells out to `gh` (the only place `gh` is needed).
+- Keys found only in the title or body are weak (UTF-8, SHA-256 and the like match the key shape): if
+  Linear does not know them they are listed as skipped, not failed. Keys from the branch name or a commit
+  trailer are strong: an unknown one is an `issue-not-found` finding. `--require-ticket` adds the finding
+  `pr-names-no-ticket` when the PR yields no checked code ticket (default off).
+- `issues` requires, for each code ticket in the given state types (default `completed`), an attachment
+  that looks like a git-host PR (`done-ticket-lacks-pr-attachment`): GitHub `/pull/N`, GitLab
+  `/-/merge_requests/N`, Bitbucket `/pull-requests/N`. GitLab and Bitbucket PRs are checked by URL shape
+  only. The tickets of a project come from one paginated query with their attachments.
+- Exit code 0 no finding, 1 findings, 2 usage, API or other error. `--json` prints
+  `{"ok", "findings": [{"id", "ticket", "message"}], "skipped"}`.
+- It needs a Linear API key (same lookup as `linear_deps.py`, `--workspace` picks the file).
+  `--issues-json FILE` (a `KEY -> issue` object shaped like the GraphQL node) replaces every Linear call:
+  offline use, dry run and tests (`tests/pr_link_check_test.py`).
+- **Async caveat**: Linear's Git integration attaches a PR some seconds after it is opened or edited, so
+  right after opening a PR the attachment check can fail spuriously. `--retries N --wait SECONDS` re-fetches
+  only the attachment check.
+- CI: `templates/github/pr-linear-links.yml` runs `pr` on every PR event (copy the script and its two
+  sibling modules to `.github/scripts/`, add the repository secret `LINEAR_API_KEY`). The template has not
+  been run in CI.
+
 ### The API key — where it comes from, where it lives
 
 The script talks to Linear's GraphQL API directly. It does **not** reuse the MCP
