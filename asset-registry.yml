@@ -1306,7 +1306,7 @@ assets:
       a feature's proofs, or changing the vocabulary the `linear-atlas` check enforces. Triggers on "ticket type", "Linear
       template", "complexity", "complexité", "estimate", "split a ticket", "découper", "milestone", "feature", "proof
       ticket", "sub-issue proof", "preuve staging", "preuve prod", "Question or Blocker", "which model for this ticket",
-      "semantics.json".
+      "semantics.json", "Resources", "pull request", "attachment".
     category: workflows-and-processes
     plugin: agent-sessions
   - path: skills/linear-tracker/

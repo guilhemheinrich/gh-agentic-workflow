@@ -1,0 +1,47 @@
+# Checks that a PR and its Linear tickets are linked both ways:
+#   - the PR description links each ticket it implements as [KEY](<issue url>);
+#   - each such ticket lists the PR in its attachments (Linear "Resources").
+#
+# Install:
+#   1. Copy scripts/pr_link_check.py, scripts/linear_deps.py and scripts/linear_creds.py
+#      from the linear-atlas skill to .github/scripts/ in your repository
+#      (pr_link_check.py imports the two others from its own directory).
+#   2. Copy this file to .github/workflows/pr-linear-links.yml.
+#   3. Add a repository secret named LINEAR_API_KEY (Settings > Secrets and variables >
+#      Actions) holding a Linear API key that can read the workspace's issues.
+#
+# Notes: this template has not been run in CI. Secrets are not exposed to PRs from forks,
+# so the job fails there with a missing-key error. Linear's Git integration attaches a PR
+# asynchronously, hence the retries.
+name: pr-linear-links
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the script only
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+
+      - name: Export the PR document
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr view "$PR_URL" --json title,body,headRefName,url,commits > pr.json
+
+      - name: Check the PR <-> ticket links
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+        run: python3 .github/scripts/pr_link_check.py pr --pr-json pr.json --retries 5 --wait 20
+        # Optional: also fail a PR that cites no Technical task or Bug ticket.
+        # Append `--require-ticket` to the command above.
