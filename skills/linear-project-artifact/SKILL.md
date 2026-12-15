@@ -142,6 +142,44 @@ Three real shapes, from the sentences users gave:
 | `develop` and `main` deploy staging by CI, prod = a tag on `main` | the two stages above |
 | Library published by tag | one stage `{"id": "published", "label": "Publié", "branches": ["main"], "tag": "v*"}` |
 
+**How a ticket gets its level** (`scripts/delivery.py`; made-up example: stages `staging = [develop, main]`, `prod = [main] + tag v*`):
+
+```text
+ declared model                         Linear ticket
+ (--delivery-model | --env |            attachments (PR URLs)
+  .linear.json | default)                       |
+        |                                       v
+ normalize_model()                      parse_pr_url()  -> provider (GitHub | Bitbucket)
+ 1..4 stages, repos overrides                   |
+        |                                       v
+        |                               pull_request(ref, n)
+        |                                       |
+        |             +------------+------------+-------------+
+        |             |            |                          |
+        |         DECLINED       OPEN                       MERGED
+        |         level=None   level="open"              commit = merge commit
+        |         (ignored)                                     |
+        |                                          level = "merged"  (outside every stage)
+        v                                                       |
+ stages_for(model, repo)  ------------>  for stage in stages, lowest first:
+ (repos[owner/repo] or repos[repo]           stage_reached?
+  overrides branches / tag)                    commit in ANY stage branch   (contains())
+                                               AND, if tag: in a matching tag
+                                               -> level = stage.id   (the highest hit wins)
+                                                                |
+                         +--------------------------------------+
+                         v
+ ticket_delivery(): level = MIN over the ticket's live PRs, partial = (levels differ); no live PR -> "none"
+                         |
+                         v
+ rollup(): a parent with no PR of its own = MIN over its code sub-issues (a code child with no PR counts as "none")
+                         |
+                         v
+ extras.json -> page: payload.delivery.model + <script id="delivery-model"> (read back on the next refresh)
+
+ level order: none < open < merged < stage 1 < ... < stage N
+```
+
 **Where it is declared** (first hit wins): `--delivery-model FILE`, then `--env NAME=BRANCH[,BRANCH][@TAGGLOB]`
 (repeatable, lowest stage first, free names; e.g. `--env develop=develop --env staging=main --env 'prod=main@v*'`), then the `delivery` key of `./.linear.json`, then the default. It is
 written into `extras.json`, then into the page twice: in `payload.delivery.model` and in
