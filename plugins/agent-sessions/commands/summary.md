@@ -27,7 +27,8 @@ the rest.
 ### 1. Collect and verify
 
 For every child the pilot started (`list_sessions {"linked": true}`, plus the
-pilot's own launch list): title, `state`, `prNumber`, last report. Then verify
+pilot's own launch list): session id (`local_…`), title, `state`, `prNumber`,
+last report. Keep the exact id: the table links to it. Then verify
 the facts a report only claims:
 
 - PR state: `gh pr view <n> --json state,mergedAt,mergeStateStatus` (or the Git
@@ -67,6 +68,14 @@ Verdict vocabulary (one per child, nothing else):
 | **Arbitrage** | waits for a product decision of the human | state the decision to take |
 | **Ancienne** | untouched for more than 3 days | verify its PR and worktree now, then fall into one of the four above |
 
+Session links: the first column of every row is a clickable link to the child
+session, `[<title>](#local_<id>)`, built from the `local_…` id returned by the
+session tools, never from one remembered or guessed (the id is the one in the
+tool result, never the display name). The PR number stays beside it. A child
+without a known id (cloud session, started elsewhere) is written as plain text
+and the report says why in the row. Archived children stay linked: the link
+reopens them.
+
 Output:
 
 ```text
@@ -74,10 +83,10 @@ Output:
 
 | Fille | Verdict |
 |---|---|
-| `<name>` (PR #n) | **Garder** : <what it waits for> |
-| `<name>` | **Terminée** : <proof: PR merged, report on TT-n> → archivée |
-| `<name>` | **Bloquée** : <cause> |
-| `<name>` | **Arbitrage** : <the question> |
+| [<name>](#local_<id>) (PR #n) | **Garder** : <what it waits for> |
+| [<name>](#local_<id>) | **Terminée** : <proof: PR merged, report on TT-n> → archivée |
+| [<name>](#local_<id>) | **Bloquée** : <cause> |
+| [<name>](#local_<id>) | **Arbitrage** : <the question> |
 
 Pour vous : <only the Bloquée and Arbitrage rows that need the human, one line each, or "rien">
 ```
