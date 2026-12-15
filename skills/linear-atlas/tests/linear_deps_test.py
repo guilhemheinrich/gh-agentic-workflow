@@ -850,6 +850,32 @@ class ShippedModelTests(unittest.TestCase):
         issues[3]["state"] = "completed"
         self.assertEqual(self.run_rules(issues, rel)["done-proof-needs-done-subproofs"], ("FAIL", ["INV-4"]))
 
+    def test_a_done_ticket_cannot_be_blocked_by_an_open_one_whatever_its_type(self):
+        issues, rel = self.good()
+        issues[2]["state"] = "completed"          # INV-3 (Technical task) Done ...
+        rel = rel + _blocks(("INV-1", "INV-3"))   # ... while the open Bug INV-1 blocks it
+        self.assertEqual(self.run_rules(issues, rel)["closed-needs-closed-blockers"], ("FAIL", ["INV-3"]))
+        issues[0]["state"] = "canceled"
+        self.assertEqual(self.run_rules(issues, rel)["closed-needs-closed-blockers"][0], "PASS")
+
+    def test_a_done_parent_needs_all_its_sub_issues_closed(self):
+        issues, rel = self.good()
+        issues[0]["state"] = "completed"          # the Bug INV-1 is Done, its fix INV-2 is not
+        self.assertEqual(self.run_rules(issues, rel)["closed-parent-needs-closed-children"], ("FAIL", ["INV-1"]))
+        issues[1]["state"] = "completed"
+        self.assertEqual(self.run_rules(issues, rel)["closed-parent-needs-closed-children"][0], "PASS")
+
+    def test_the_neighbourhood_follows_blocks_and_parent_links_both_ways_up_to_the_depth(self):
+        issues, rel = self.good()
+        raw = {"project": {"name": "x", "milestones": ["Invitations"]}, "issues": issues, "relations": rel}
+        g = ld.build_export(raw, URL, "acme")
+        self.assertEqual(ld.neighborhood(g, "INV-1", 0), {"INV-1"})
+        self.assertEqual(ld.neighborhood(g, "INV-1", 1), {"INV-1", "INV-2"})                    # its sub-issue
+        self.assertEqual(ld.neighborhood(g, "INV-1", 2), {"INV-1", "INV-2", "INV-4", "INV-6"})  # what INV-2 blocks
+        self.assertEqual(ld.neighborhood(g, "INV-1", None), {"INV-%d" % i for i in range(1, 8)})
+        with self.assertRaises(SystemExit):
+            ld.neighborhood(g, "INV-99", 1)
+
     def test_a_feature_with_too_many_dev_tickets_warns(self):
         issues, rel = self.good()
         issues += [_issue("INV-%d" % (20 + i), "Technical task", "Invitations", estimate=1) for i in range(7)]
@@ -949,6 +975,29 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("PASS    one-type  (8 checked, 0 fail, 0 unknown)", res.stdout)
         self.assertIn("17 rule(s): 17 pass, 0 warn, 0 fail, 0 unknown, 0 n/a", res.stdout)
+
+    def test_cli_issue_scope_reports_only_the_neighbourhood_and_depth_needs_an_issue(self):
+        res = run_cli("verify", self.graph_file(SEM_FAIL), "--semantics", self.semantics_file(self.model),
+                      "--issue", "INV-8", "--depth", "0")
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("scope: INV-8 and its neighbours within 0 hop(s): 1 issue(s)", res.stdout)
+        self.assertTrue(any(l.strip().startswith("FAIL     INV-8") for l in res.stdout.splitlines()))
+        self.assertFalse(any(l.strip().startswith("UNKNOWN  INV-3") for l in res.stdout.splitlines()))
+        self.assertNotIn("\nreport ", res.stdout)
+        bad = run_cli("verify", self.graph_file(SEM_FAIL), "--semantics", self.semantics_file(self.model), "--depth", "2")
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("--depth goes with an issue target", bad.stderr)
+
+    def test_cli_without_target_or_session_asks_for_one(self):
+        res = run_cli("verify")
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("no target", res.stderr)
+
+    def test_issue_references_are_read_from_ids_and_urls_only(self):
+        self.assertEqual(ld.parse_issue_ref("tt-12"), (None, "TT-12"))
+        self.assertEqual(ld.parse_issue_ref("https://linear.app/acme/issue/TT-12/some-slug"), ("acme", "TT-12"))
+        self.assertIsNone(ld.parse_issue_ref("https://linear.app/acme/project/x-0123456789ab"))
+        self.assertIsNone(ld.parse_issue_ref("deps.json"))
 
     def test_cli_fail_exits_one_and_lists_identifiers(self):
         res = run_cli("verify", self.graph_file(SEM_FAIL), "--semantics", self.semantics_file(self.model))

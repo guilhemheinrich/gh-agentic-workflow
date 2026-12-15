@@ -447,6 +447,18 @@ assets:
       (PR state, worktree, tracker), closes the finished ones in the same turn, and answers with a fixed verdict table.
     category: devx-and-agentic
     plugin: agent-sessions
+  - path: commands/linear-verify.md
+    type: command
+    tags:
+      - linear
+      - process
+      - workflow
+    description: >-
+      Check a Linear project, or the neighbourhood of one ticket (`TT-123 --depth N`), against the semantic model of the
+      linear-semantics skill and report the inconsistencies (a Done ticket blocked by an open one, a Done parent with open
+      sub-issues...). With no argument, a pilot session checks the project it is subscribed to.
+    category: workflows-and-processes
+    plugin: agent-sessions
   - path: hooks/conversation-focus-prompt.sh
     type: hook
     tags:
