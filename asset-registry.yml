@@ -1239,6 +1239,26 @@ assets:
       logins that fail after a user was created through the API.
     category: domain-specific
     plugin: modelo-internal
+  - path: skills/keep-your-perimeter/
+    type: skill
+    tags:
+      - llm
+      - mcp
+      - process
+      - workflow
+    description: >-
+      Guilhem's perimeter watch: twice a day on weekdays, reads what was said in Notion (his meetings, the team's Daily
+      Tiger and Hebdo pages, the "Point Ju" notes) and tells him, in a few French lines, (1) when he is drifting outside
+      his perimeter (someone else's brick, a grey-zone subject without agreement, a breached stop-rule) and (2) what
+      concerns his perimeter that he may have missed (an ask, a decision, a deadline). Every alert carries its source
+      link and evidence level, drift alerts are challenged by non-Anthropic models through OpenRouter under an
+      estimated cost bound before they are shown, and "Rien à signaler" is a valid outcome. Keeps a local memory outside the repo
+      (hot observations, cold facts, tombstones, a coverage watermark, at-least-once delivery of each report). Read-only
+      on Notion, Linear and Teams. Use when the scheduled routines "tenir-ton-perimetre-midi" /
+      "tenir-ton-perimetre-soir" run, or when asked "tiens mon périmètre", "est-ce que je dérive ?", "qu'est-ce que
+      j'ai raté ?", "keep your perimeter".
+    category: domain-specific
+    plugin: modelo-internal
   - path: skills/linear-atlas/
     type: skill
     tags:
