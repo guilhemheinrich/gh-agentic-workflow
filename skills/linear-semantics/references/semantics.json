@@ -116,11 +116,11 @@
       },
       "related": {
         "directed": false,
-        "meaning": "A and B concern the same thing; no ordering."
+        "meaning": "A and B concern the same thing; no ordering. It is a reference, never a way to split work: a piece of a larger ticket is its sub-issue (parent), not a Related ticket."
       },
       "parent": {
         "directed": true,
-        "meaning": "A is a sub-issue of B (a Technical task split out of a Feature)."
+        "meaning": "A is a sub-issue of B: the way every split is expressed. A Technical task split out of a feature's master ticket, the fix of a Bug, a slice of an oversize Technical task, a fact of a Proof."
       }
     },
     "reports": [
@@ -352,6 +352,18 @@
         "severity": "warning",
         "source": "ticket-types.md#a-feature-you-can-digest",
         "text": "A feature holding more than 8 dev tickets is cut too coarsely: split it into several features."
+      },
+      {
+        "id": "feature-has-one-master",
+        "rule": "grouping-max-members",
+        "grouping": "feature",
+        "subject": "@change",
+        "top_level": true,
+        "max": 1,
+        "severity": "warning",
+        "advice": "open one master Technical task for the feature and make these its sub-issues (parentId), not tickets side by side or joined by Related",
+        "source": "ticket-types.md#a-split-is-a-master-ticket-and-its-sub-issues",
+        "text": "A feature has one top-level dev ticket, its master; the other dev tickets are that master's sub-issues."
       },
       {
         "id": "required-sections",

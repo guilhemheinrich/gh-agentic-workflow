@@ -882,6 +882,15 @@ class ShippedModelTests(unittest.TestCase):
         out = self.run_rules(issues, rel)
         self.assertEqual(out["feature-stays-digestible"][0], "WARN")
 
+    def test_two_top_level_dev_tickets_in_a_feature_warn_until_one_is_the_master(self):
+        issues, rel = self.good()
+        issues.append(_issue("INV-30", "Technical task", "Invitations", estimate=1))
+        self.assertEqual(self.run_rules(issues, rel)["feature-has-one-master"][0], "WARN")
+        for i in issues:                                  # the second ticket becomes a sub-issue of the first
+            if i["identifier"] == "INV-30":
+                i["parent"] = {"identifier": "INV-3"}
+        self.assertNotIn(self.run_rules(issues, rel)["feature-has-one-master"][0], ("FAIL", "WARN"))
+
     def test_the_feature_report_counts_top_level_proofs_only(self):
         g = ld.build_export({"project": {"name": "x", "milestones": ["Invitations"]}, "issues": self.good()[0],
                              "relations": self.good()[1]}, URL, "acme")

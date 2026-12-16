@@ -17,8 +17,8 @@ reference when the two differ.
 ```
 project
 └─ milestone = a feature                      « Deposit files »
-   ├─ Technical task  (complexity 1..3)       the dev tickets, the only ones that merge
-   │   └─ Technical task (sub-issue)          a task above 3 is split, as early as possible
+   ├─ Technical task  = the feature's master  its sub-issues are the slices; a task above 3 is split the same way
+   │   └─ Technical task (sub-issue)          complexity 1..3, the dev tickets that merge
    ├─ Bug                                     the problem, described
    │   └─ Technical task (sub-issue)          its fix
    ├─ Proof  Staging                          the human face of the proof
@@ -117,6 +117,32 @@ Example (made up): Bug « The export fails on an invoice with no line »; sub-is
 « Return an empty file when an invoice has no line » (complexity 1) and « Add the
 regression test for the empty invoice » (complexity 1). `linear_deps.py verify`
 flags a Bug with no Technical task as a sub-issue (`bug-split-into-tasks`).
+
+## A split is a master ticket and its sub-issues
+
+One rule for every split, whatever the type: **the larger piece is a master
+ticket, the smaller pieces are its sub-issues (`parentId`)**. Never tickets side
+by side that merely point at each other with Related, which orders nothing and
+hides what belongs to what.
+
+| Master ticket | Its sub-issues | Done when |
+|---|---|---|
+| a feature: one **Technical task** (the integration task) in the milestone | the Technical tasks that deliver it | all sub-issues are Done |
+| a **Bug** | the Technical tasks that fix it | all sub-issues are Done |
+| a **Technical task** above complexity 3 | slices at 3 or less | all sub-issues are Done |
+| a top-level **Proof** | one Proof per fact | all sub-issues are Done |
+
+Example (made up): the feature « Deposit files » is the milestone; its master is
+the Technical task « Deposit files » (complexity 4); its sub-issues are « Accept
+PDFs under 10 MB » (2), « Refuse PDFs over 10 MB » (2) and « Add the S3 bucket
+values » (1). The Bug « The deposit hangs on a 0-byte file » is another master,
+with « Reject empty files » (1) and « Add the regression test » (1).
+
+A feature of one small piece needs no master: one Technical task, no sub-issue.
+`linear_deps.py verify` warns when a milestone holds more than one top-level dev
+ticket (`feature-has-one-master`): the move is to open the master and make the
+others its sub-issues. Related stays for a plain reference between tickets that
+are not parts of one another.
 
 ## Complexity and splitting
 

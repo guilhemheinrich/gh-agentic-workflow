@@ -1043,12 +1043,13 @@ def verify_rule(rule, model, graph, open_only=False):
         names += sorted({n.get(field) for n in graph["nodes"] if n.get(field) and n.get(field) not in names})
         for name in names:
             members = [m for m in graph["nodes"] if not m["external"] and m.get(field) == name and m["state"] not in ignored
-                       and norm(m["type"]) in wanted]
+                       and norm(m["type"]) in wanted and not (rule.get("top_level") and m.get("parent"))]
             holder = {"identifier": name, "state": "-", "title": rule["grouping"]}
             v.checked.append(holder)
             if len(members) > rule["max"]:
-                v.fail.append((holder, "%d %s ticket(s), above %d: cut the %s smaller" % (
-                    len(members), rule["subject"], rule["max"], rule["grouping"])))
+                v.fail.append((holder, "%d %s ticket(s)%s, above %d: %s" % (
+                    len(members), rule["subject"], " at top level" if rule.get("top_level") else "", rule["max"],
+                    rule.get("advice") or "cut the %s smaller" % rule["grouping"])))
     elif kind == "closed-requires-children-closed":
         done = set(bind.get("states", {}).get("done_kinds", ["completed"]))
         for n in scope(rule["subject"]):

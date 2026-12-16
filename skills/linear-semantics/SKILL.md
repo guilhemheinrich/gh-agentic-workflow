@@ -39,6 +39,16 @@ criteria. It holds **Technical tasks** (the only tickets that merge), **Bugs** (
 by Technical tasks as sub-issues) and **one Proof per environment**. There is no Feature and no
 Improvement type.
 
+## A split is a master ticket and its sub-issues
+
+Whatever is split (a feature, a Bug, a Technical task above 3, a Proof), the larger piece is a
+**master ticket** and the pieces are its **sub-issues** (`parentId`), never tickets side by side
+joined by Related. A feature's master is one Technical task in the milestone; a Bug's sub-issues are
+the Technical tasks that fix it. Example (made up): master « Deposit files » (4) with sub-issues
+« Accept PDFs under 10 MB » (2), « Refuse PDFs over 10 MB » (2), « Add the S3 bucket values » (1).
+`verify` warns when a milestone holds more than one top-level dev ticket (`feature-has-one-master`).
+Detail: [`references/ticket-types.md`](references/ticket-types.md#a-split-is-a-master-ticket-and-its-sub-issues).
+
 ## The six types: first yes wins
 
 | # | First yes to | Type | Template |
@@ -141,6 +151,6 @@ no argument, a pilot session checks the project it is subscribed to. It reads, i
 ## Changing the vocabulary
 
 Edit `references/semantics.json` (or write a rules overlay with `linear_deps.py verify --init-rules`):
-rule `max` values (`complexity-max-unsplit` 3, `feature-stays-digestible` 8), `model_hints`,
+rule `max` values (`complexity-max-unsplit` 3, `feature-stays-digestible` 8, `feature-has-one-master` 1), `model_hints`,
 environments. Then `verify` reports against the new vocabulary; the engine and its tests stay in
 `linear-atlas`.
