@@ -47,10 +47,10 @@ budget = 1 min, 130 mots max, sans démo (indiqué) · demande = une décision
 
 **Points critiques**
 
-- A. Livraison mercredi, trois jours de retard ; correctif codé, rejeu à faire.
+- A. Livraison mercredi, trois jours de retard ; correctif codé, test à repasser.
 - B. Le risque porte sur la clôture comptable de jeudi.
 - C. La décision attendue : prévenir la comptabilité maintenant ou attendre le
-  rejeu de mercredi midi.
+  test de mercredi midi.
 
 **Coupé, et pourquoi**
 
@@ -61,7 +61,7 @@ budget = 1 min, 130 mots max, sans démo (indiqué) · demande = une décision
 - « 40 000 factures » : remplacé par sa conséquence, « une journée ».
 - « 8 % des lignes » : arrondi à « une ligne sur douze », même unité, sans terme
   technique.
-- « CSV », « parser » : vocabulaire d'implémentation, retiré pour ce profil.
+- « CSV », « parser », « recette », « rejeu » : vocabulaire d'implémentation, remplacé ou retiré pour ce profil.
 
 Dis-moi ce que tu veux remettre : si ça tient dans la marge (43 mots libres : 130 − 5 − 82) je
 l'ajoute, sinon je te dis ce qui doit sortir.
