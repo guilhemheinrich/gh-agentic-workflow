@@ -1582,6 +1582,32 @@ assets:
           - ${CLAUDE_PLUGIN_ROOT}/skills/pr-watch/mcp/prw_mcp.py
     category: devx-and-agentic
     plugin: agent-sessions
+  - path: skills/forge-mcp/
+    type: skill
+    tags:
+      - ci-cd
+      - git
+      - github
+      - mcp
+      - python
+    description: >-
+      A local, read-only MCP server (`forge`, stdio, Python standard library) that answers the same four questions
+      whatever the Git host: which repo is this clone, is there an open PR for this branch, what is the state/CI/conflict
+      of this PR, did this commit reach that branch. Bitbucket Cloud (REST, port 443) and GitHub (through `gh`) today,
+      GitLab reserved. Built so a Claude Artifact can show live code progress through `host:forge`, and so agents stop
+      depending on a remote forge MCP that lacks `is_ancestor`. Ships the neutral tool contract, one provider per host,
+      and a probe that measured how artifacts may call a local MCP (calls only run right after a user gesture: refresh
+      on click, never by polling). Use when a page or agent needs PR state or "has this commit reached staging/prod"
+      from a local clone, when registering the server in Claude Desktop, or when adding a host. Triggers on "forge mcp",
+      "MCP forge", "host:forge", "PR status live", "is_ancestor", "artefact live Bitbucket/GitHub".
+    mcp:
+      - name: forge
+        command: python3
+        args:
+          - -I
+          - ${CLAUDE_PLUGIN_ROOT}/skills/forge-mcp/forge_mcp.py
+    category: devx-and-agentic
+    plugin: agent-sessions
   - path: skills/report-daily/
     type: skill
     tags:

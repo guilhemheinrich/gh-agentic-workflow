@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probe MCP local (host:forge-probe)</title>
+<meta name="claude:search" content="Developer test page that checks how an artifact can call a local MCP server running on the viewer's machine. Each button runs one test (single call, chained calls, long call, git ancestry, live watch, click-driven refresh) and the log shows the exact error code and the time since the last click. Looks like a small diagnostic console. Also known as a transport probe or connectivity check.">
+<style>
+  :root { color-scheme: light dark; --ok:#1a7f37; --ko:#cf222e; --mut:#6e7781; }
+  body { font: 14px/1.5 system-ui, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.2rem; margin: 0 0 .25rem; }
+  p.sub { color: var(--mut); margin: 0 0 1rem; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; margin: .5rem 0; }
+  button, input { font: inherit; padding: .35rem .7rem; }
+  input { flex: 1; min-width: 16rem; }
+  #log { border: 1px solid #8884; border-radius: 8px; padding: .5rem .7rem; font: 12px/1.6 ui-monospace, monospace; min-height: 8rem; white-space: pre-wrap; word-break: break-word; }
+  .ok { color: var(--ok); } .ko { color: var(--ko); } .mut { color: var(--mut); }
+  #age { color: var(--mut); font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>Probe MCP local</h1>
+<p class="sub">Serveur : <code>host:forge-probe</code>. Constat de la 1re passe : le premier appel après un clic passe, les suivants sont « cancelled : l'outil ne tourne que juste après une action dans l'artefact ». Cette version mesure cette fenêtre.</p>
+<div id="age">Dernier geste : jamais</div>
+
+<div class="row"><input id="repo" placeholder="Chemin absolu d'un clone git" aria-label="Chemin du clone git"></div>
+<div class="row">
+  <button id="b-ping">1. Un ping</button>
+  <button id="b-chain">2. Trois pings enchaînés</button>
+  <button id="b-slow3">3a. Appel de 3 s</button>
+  <button id="b-slow8">3b. Appel de 8 s</button>
+  <button id="b-anc">4. is_ancestor</button>
+</div>
+<div class="row">
+  <button id="b-watch">5. Démarrer le watch (30 s)</button>
+  <button id="b-stop">Arrêter le watch</button>
+  <button id="b-auto">6. Rafraîchir à chaque clic dans la page : OFF</button>
+  <button id="b-clear">Vider le log</button>
+</div>
+<div id="log" aria-live="polite"></div>
+
+<script>
+const SERVER = "host:forge-probe";
+const logEl = document.getElementById("log");
+const ageEl = document.getElementById("age");
+let lastGesture = 0, mcp = null, stopWatch = null, auto = false;
+
+function since() { return lastGesture ? ((performance.now() - lastGesture) / 1000).toFixed(1) + " s" : "n/a"; }
+function log(cls, text) {
+  const line = document.createElement("div");
+  line.className = cls;
+  line.textContent = new Date().toLocaleTimeString() + " (geste il y a " + since() + ") " + text;
+  logEl.append(line);
+}
+function fail(label, e) { log("ko", label + " ✗ " + (e && e.code ? e.code : "erreur") + (e && e.message ? " — " + e.message : "")); }
+
+document.addEventListener("pointerdown", () => { lastGesture = performance.now(); }, true);
+setInterval(() => { ageEl.textContent = "Dernier geste : " + (lastGesture ? since() + " en arrière" : "jamais"); }, 500);
+
+async function ready() {
+  if (mcp) return mcp;
+  try { mcp = await claude.use("mcp"); } catch (e) { mcp = null; }
+  if (!mcp) log("ko", "claude.use('mcp') = null");
+  return mcp;
+}
+async function call(label, tool, input) {
+  const m = await ready(); if (!m) return null;
+  const t = performance.now();
+  try {
+    const r = await m.callTool(SERVER, tool, input, { cache: false });
+    log("ok", label + " ✓ " + Math.round(performance.now() - t) + " ms · " + JSON.stringify(r.payload));
+    return r;
+  } catch (e) { fail(label, e); return null; }
+}
+
+document.getElementById("b-ping").onclick = () => call("ping", "probe_ping", { message: "un" });
+document.getElementById("b-chain").onclick = async () => {
+  for (let i = 1; i <= 3; i++) { if (!(await call("ping " + i + "/3", "probe_ping", { message: "chaine" + i }))) break; }
+};
+document.getElementById("b-slow3").onclick = () => call("slow 3 s", "probe_slow", { seconds: 3 });
+document.getElementById("b-slow8").onclick = () => call("slow 8 s", "probe_slow", { seconds: 8 });
+document.getElementById("b-anc").onclick = () => {
+  const repo = document.getElementById("repo").value.trim();
+  if (!repo) return log("mut", "saisis d'abord un chemin");
+  return call("is_ancestor", "probe_is_ancestor", { repo_path: repo, commit: "HEAD", ref: "HEAD" });
+};
+document.getElementById("b-watch").onclick = async () => {
+  const m = await ready(); if (!m) return;
+  if (stopWatch) stopWatch();
+  let n = 0;
+  stopWatch = m.watchTool(SERVER, "probe_ping", { message: "watch" }, ev => {
+    if (ev.type === "error") return fail("watch", ev.error);
+    n += 1; log("ok", "watch livraison #" + n + " ✓ pid " + (ev.result.payload && ev.result.payload.pid));
+  }, { refetchInterval: 30000, cache: { staleTime: 0, gcTime: 1000 } });
+  log("mut", "watch démarré (refetchInterval 30 s)");
+};
+document.getElementById("b-stop").onclick = () => { if (stopWatch) { stopWatch(); stopWatch = null; log("mut", "watch arrêté"); } };
+document.getElementById("b-auto").onclick = function () {
+  auto = !auto;
+  this.textContent = "6. Rafraîchir à chaque clic dans la page : " + (auto ? "ON (clique n'importe où)" : "OFF");
+};
+document.addEventListener("click", ev => {
+  if (auto && !(ev.target instanceof HTMLButtonElement)) call("auto-refresh (clic hors bouton)", "probe_ping", { message: "auto" });
+});
+document.getElementById("b-clear").onclick = () => { logEl.textContent = ""; };
+</script>
+</body>
+</html>

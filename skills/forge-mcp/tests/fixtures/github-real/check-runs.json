@@ -1,0 +1,10 @@
+{
+ "check_runs": [
+  {
+   "name": "GitGuardian Security Checks",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/guilhemheinrich/gh-agentic-workflow/runs/146830356486"
+  }
+ ]
+}
