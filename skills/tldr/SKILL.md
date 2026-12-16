@@ -110,7 +110,9 @@ ones.
 ## Faithfulness
 
 1. **Every claim in the script traces to the user's input.** No invented fact,
-   number, name, date, commitment or promise. Do not offer material, a
+   number, name, date, commitment or promise. A trivial deduction (ordering,
+   arithmetic) from two input facts is allowed and flagged on the assumptions
+   line. Do not offer material, a
    follow-up or a document the user did not offer: made-up example: the user
    mentions two days of debugging; the script must not say "details available
    after the meeting" unless the user said so.
@@ -210,7 +212,10 @@ write English). This file stays English.
    = T total`).
 3. **Critical points:** A, B, C.
 4. **Cut list:** one line per cut, with its reason; "⚠" lines first.
-5. **Overrule line.** French: "Dis-moi ce que tu veux remettre : si ça tient
+5. **Flags (only if any):** an inconsistency spotted in the input (a date that
+   does not exist, a self-corrected detail). The script keeps the user's
+   wording; the flag is shown here, outside the script.
+6. **Overrule line.** French: "Dis-moi ce que tu veux remettre : si ça tient
    dans la marge je l'ajoute, sinon je te dis ce qui doit sortir." English:
    "Tell me what to bring back: if it fits the headroom I add it, otherwise I
    name what leaves."
