@@ -64,7 +64,7 @@ say, show or present, sometimes the literal words.
    contains a letter or a digit, accented letters included: "l'import" is one;
    "à" is one; "94 %" is one ("%" alone is none); "?", ":", "—" are none. Stage directions like `[DEMO 1: upload]`
    are not spoken and not counted. Everything spoken counts: first sentence,
-   parked line, "for the experts" line, the ask. A `[TO CONFIRM: ...]` slot
+   any parked line the user asked to speak, "for the experts" line, the ask. A `[TO CONFIRM: ...]` slot
    counts as 5 words, and the reply says to recount once it is filled. Count
    sentence by sentence (privately; print only the total) and stay at least 5
    words under the cap, since a single-pass count drifts. Free words = cap − 5
@@ -80,13 +80,15 @@ ones.
 |---|---|
 | The message | "If they keep one sentence, which one?" |
 | The ask | "What do you want from them: a decision, an information, some help, nothing?" |
-| The time (demo only) | "How long is your slot?" (add "and how many steps?" only if the input lists nothing to show) |
+| The time (demo only) | "How long is your slot?" |
 | The audience | "Who listens: peers on the project, management, or technical people who do not know the topic?" |
 
 1. **Max 3 questions, all in one message, never a second round.** The order
    above is the priority: if all four are missing, the audience is inferred or
    defaulted, not asked. Items the input lists to show count as candidate
-   demo steps.
+   demo steps; none listed: assume 3 and flag it. A fact left unanswered after
+   the one round is treated as unstated: write the script, flag it on the
+   assumptions line, use a `[TO CONFIRM]` slot where the script needs it.
 2. **Skip what the input already answers.** "Daily de lundi, il y aura la
    directrice technique, j'ai une minute" answers audience and time.
 3. **Hurry means ask nothing** ("just do it", "vas-y", "pas le temps"). Infer
@@ -202,7 +204,7 @@ Everything the user reads, including the fixed labels and the overrule line, is
 in the user's language (French when the user writes French, English when they
 write English). This file stays English.
 
-1. **Assumptions line:** audience profile (asked / stated / inferred), budget,
+1. **Assumptions line:** audience profile (asked / stated / inferred / defaulted), budget,
    ask, plus any inferred fact.
 2. **Script**, then `N words · about M s of speech` (demo: `+ K steps × 15 s
    = T total`).
@@ -223,8 +225,8 @@ write English). This file stays English.
 4. Vocabulary matches the profile: no technical term for 2, no undefined
    term for 3, no over-explaining for 1.
 5. No `[TO CONFIRM]` left silent: each one is listed under the script.
-6. At most 3 critical points; every cut has a reason; no silent cut of a risk
-   or a load-bearing number.
+6. At most 3 critical points; every cut has a reason; no silent cut of a risk,
+   a blocker or a load-bearing number.
 7. Demo: steps counted, within `2 × minutes`.
 
 Two complete runs in French, input and output, are in

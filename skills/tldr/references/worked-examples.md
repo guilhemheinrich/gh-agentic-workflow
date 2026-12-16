@@ -104,8 +104,8 @@ quittancement (indiquée).
 > Je vous le montre parce que je souhaite que vous y branchiez le service de
 > quittancement.
 >
-> `[DÉMO 1 : upload d'un bail]` Je dépose un bail. La réponse arrive en six
-> secondes environ.
+> `[DÉMO 1 : upload d'un bail]` Je dépose un bail. Sur nos tests, la réponse
+> arrive en six secondes environ par document.
 >
 > `[DÉMO 2 : le JSON]` Voici le résultat, dans le format fixe annoncé. Derrière,
 > il y a un programme qui lit du texte et en tire ces champs : un modèle de
@@ -118,7 +118,7 @@ quittancement (indiquée).
 >
 > Pouvez-vous brancher le service de quittancement sur POST /extractions ?
 
-145 mots (plafond 162) · environ 67 s de parole + 3 étapes × 15 s = 1 min 52 au total.
+150 mots (plafond 162) · environ 69 s de parole + 3 étapes × 15 s = 1 min 54 au total.
 
 **Points critiques**
 
@@ -137,8 +137,9 @@ quittancement (indiquée).
   demande.
 - Le dashboard des coûts : serait une quatrième étape de démo ; à 4 étapes le
   plafond tombe à 130 mots. À garder sous la main.
-- « LLM », « schéma JSON imposé » : remplacés par « modèle de langage » et
-  « format fixe », avec leur sens simple avant le terme.
+- « LLM » : remplacé par « un programme qui lit du texte… : un modèle de
+  langage » (sens simple avant le terme) ; « schéma JSON imposé » : remplacé
+  par « fichier de données au format fixe, un JSON ».
 
-Dis-moi ce que tu veux remettre : si ça tient dans la marge (12 mots libres : 162 − 5 − 145) je
+Dis-moi ce que tu veux remettre : si ça tient dans la marge (7 mots libres : 162 − 5 − 150) je
 l'ajoute, sinon je te dis ce qui doit sortir.
