@@ -2,6 +2,9 @@
 
 Both examples are invented. People, dates, figures and the endpoint exist only
 to show the shape of a run. Runs are in French because the user writes French.
+Word counts follow the SKILL.md rule (a token with a letter or a digit; "%"
+alone, "?", ":" count for nothing; stage directions excluded) and were measured
+with `awk` in a Docker container.
 
 ## Example A — direction, 1-minute daily slot
 
@@ -27,43 +30,41 @@ No question asked: message, audience, ask and time are all in the input.
 ### Output
 
 **Hypothèses :** audience = direction (indiquée : « la directrice technique ») ·
-budget = 1 min, 130 mots max (indiqué) · demande = une décision (indiquée).
+budget = 1 min, 130 mots max, sans démo (indiqué) · demande = une décision
+(indiquée).
 
 **Script**
 
-> L'import des factures sera livré mercredi, avec trois jours de retard. La
-> cause est trouvée et corrigée : le fournisseur envoie ses dates sous deux
-> formats, et une facture sur douze environ était rejetée. Il reste une étape :
-> rejouer les factures de novembre en recette, soit une journée. Le risque : la
-> clôture comptable est jeudi. Si le rejeu révèle un autre problème, nous la
-> manquons. J'ai besoin d'une décision de ta part : est-ce qu'on prévient la
-> comptabilité dès aujourd'hui, ou est-ce qu'on attend le résultat du rejeu
-> mercredi midi ?
+> L'import des factures sera livré mercredi, avec trois jours de retard. Cause
+> trouvée : le fournisseur envoie ses dates sous deux formats, et notre
+> traitement échouait sur environ une ligne sur douze de ses fichiers. Le
+> correctif est codé ; il reste à rejouer les factures de novembre en recette,
+> soit une journée. Le risque : la clôture comptable est jeudi. Si le rejeu
+> révèle un autre problème, nous la manquons. Décision demandée : prévient-on la
+> comptabilité maintenant, ou attend-on le résultat du rejeu mercredi midi ?
 
-88 mots (plafond 130) · environ 41 s à l'oral.
+81 mots (plafond 130) · environ 37 s à l'oral.
 
 **Points critiques**
 
-- A. Livraison mercredi, trois jours de retard, cause corrigée.
+- A. Livraison mercredi, trois jours de retard ; correctif codé, rejeu à faire.
 - B. Le risque porte sur la clôture comptable de jeudi.
-- C. La décision attendue : prévenir la comptabilité aujourd'hui ou mercredi midi.
+- C. La décision attendue : prévenir la comptabilité maintenant ou attendre le
+  rejeu de mercredi midi.
 
 **Coupé, et pourquoi**
 
 - Les deux jours de diagnostic et les logs tronqués : historique, inutile à la
-  décision.
-- La refonte du logging : sujet à part. Rangé dans « disponible après la
-  réunion » plutôt que supprimé.
+  décision. À garder sous la main si on te le demande.
+- La refonte du logging : sujet à part. À garder sous la main.
 - La librairie de parsing essayée : impasse sans conséquence pour Claire.
 - « 40 000 factures » : remplacé par sa conséquence, « une journée ».
-- « 8 % des lignes » : arrondi à « une facture sur douze », sans terme technique.
+- « 8 % des lignes » : arrondi à « une ligne sur douze », même unité, sans terme
+  technique.
 - « CSV », « parser » : vocabulaire d'implémentation, retiré pour ce profil.
 
-**Phrase de clôture possible :** « Le détail du diagnostic et le sujet logging
-sont disponibles après la réunion. »
-
-Dis-moi ce que tu veux remettre, je retire autre chose pour rester sous les
-130 mots.
+Dis-moi ce que tu veux remettre : si ça tient dans la marge (49 mots libres) je
+l'ajoute, sinon je te dis ce qui doit sortir.
 
 ## Example B — technical audience new to the topic, 2-minute demo
 
@@ -84,7 +85,7 @@ who have never used it.
 > dessus, l'endpoint c'est POST /extractions. J'ai aussi l'historique des prompts
 > et le dashboard des coûts à montrer.
 
-One fact is missing, so one question is asked:
+One fact is missing, so one question is asked (time of a demo):
 
 > **tldr :** Combien de temps dure ton créneau, démo comprise ?
 > **Utilisateur :** 2 minutes.
@@ -99,31 +100,32 @@ quittancement (indiquée).
 **Script**
 
 > Un bail en PDF contient un loyer, des dates, des parties. Notre extracteur lit
-> le PDF et rend ces champs dans un JSON au format fixe. Je vous le montre parce
-> que je vous propose d'y brancher le quittancement.
+> le PDF et rend ces champs dans un fichier de données au format fixe, un JSON.
+> Je vous le montre parce que je souhaite que vous y branchiez le service de
+> quittancement.
 >
 > `[DÉMO 1 : upload d'un bail]` Je dépose un bail. La réponse arrive en six
 > secondes environ.
 >
 > `[DÉMO 2 : le JSON]` Voici le résultat : toujours les mêmes champs, votre code
-> peut s'appuyer dessus. Derrière, il y a un modèle de langage, un programme qui
-> lit du texte comme le fait un assistant conversationnel. Il peut se tromper.
-> Pensez à un stagiaire qui remplit un formulaire et marque au crayon les cases
-> dont il doute.
+> peut s'appuyer dessus. Derrière, il y a un programme qui lit du texte comme un
+> assistant conversationnel : un modèle de langage. Il peut se tromper. Pensez à
+> un stagiaire qui remplit un formulaire et marque au crayon les cases dont il
+> doute.
 >
 > `[DÉMO 3 : un champ à confiance basse]` Ici, la note de certitude du champ,
-> son score de confiance, est sous 0,8 : il part en relecture humaine. Sur nos
-> 200 baux de test, 94 % des champs sont corrects.
+> son score de confiance, est sous 0,8 : le champ part en relecture humaine. Sur
+> nos 200 baux de test, 94 % des champs sont corrects.
 >
-> Ma demande : branchez le service de quittancement sur POST /extractions.
+> Pouvez-vous brancher le service de quittancement sur POST /extractions ?
 
-143 mots (plafond 162) · environ 66 s de parole + 3 étapes × 15 s = 1 min 51.
+147 mots (plafond 162) · environ 68 s de parole + 3 étapes × 15 s = 1 min 53.
 
 **Points critiques**
 
 - A. L'outil transforme un bail PDF en JSON au format fixe.
-- B. Il peut se tromper, et il le signale : sous 0,8, relecture humaine ; 94 %
-  de champs corrects sur 200 baux.
+- B. Il peut se tromper : sous 0,8 de confiance, le champ part en relecture
+  humaine ; 94 % de champs corrects sur 200 baux testés.
 - C. La demande : brancher le quittancement sur POST /extractions.
 
 **Coupé, et pourquoi**
@@ -132,15 +134,12 @@ quittancement (indiquée).
   intégration.
 - Les semaines passées sur le prompt, les montants inventés au début : résumé en
   « il peut se tromper », la conséquence qui les concerne.
-- L'historique des prompts : détail d'expert. Rangé dans « disponible après la
-  réunion ».
+- L'historique des prompts : détail d'expert. À garder sous la main si on te le
+  demande.
 - Le dashboard des coûts : serait une quatrième étape de démo ; à 4 étapes le
-  plafond tombe à 130 mots. Rangé dans « disponible après la réunion ».
+  plafond tombe à 130 mots. À garder sous la main.
 - « LLM », « schéma JSON imposé » : remplacés par « modèle de langage » et
-  « format fixe », définis à la première occurrence.
+  « format fixe », avec leur sens simple avant le terme.
 
-**Phrase de clôture possible :** « L'historique des prompts et le suivi des
-coûts sont disponibles après la réunion. »
-
-Dis-moi ce que tu veux remettre, je retire autre chose pour rester sous les
-162 mots.
+Dis-moi ce que tu veux remettre : si ça tient dans la marge (10 mots libres) je
+l'ajoute, sinon je te dis ce qui doit sortir.
