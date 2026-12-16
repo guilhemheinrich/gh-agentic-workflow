@@ -2,9 +2,9 @@
 
 Both examples are invented. People, dates, figures and the endpoint exist only
 to show the shape of a run. Runs are in French because the user writes French.
-Word counts follow the SKILL.md rule (a token with a letter or a digit; "%"
-alone, "?", ":" count for nothing; stage directions excluded) and were measured
-with `awk` in a Docker container.
+Word counts follow the SKILL.md rule (a token with a letter or a digit,
+accents included; "%" alone, "?", ":" count for nothing; stage directions
+excluded) and were measured with Python in a Docker container.
 
 ## Example A — direction, 1-minute daily slot
 
@@ -38,12 +38,12 @@ budget = 1 min, 130 mots max, sans démo (indiqué) · demande = une décision
 > L'import des factures sera livré mercredi, avec trois jours de retard. Cause
 > trouvée : le fournisseur envoie ses dates sous deux formats, et notre
 > traitement échouait sur environ une ligne sur douze de ses fichiers. Le
-> correctif est codé ; il reste à rejouer les factures de novembre en recette,
-> soit une journée. Le risque : la clôture comptable est jeudi. Si le rejeu
+> correctif est codé ; il reste à repasser les factures de novembre en test,
+> soit une journée. Le risque : la clôture comptable est jeudi. Si ce test
 > révèle un autre problème, nous la manquons. Décision demandée : prévient-on la
-> comptabilité maintenant, ou attend-on le résultat du rejeu mercredi midi ?
+> comptabilité maintenant, ou attend-on le résultat du test mercredi midi ?
 
-81 mots (plafond 130) · environ 37 s à l'oral.
+82 mots (plafond 130) · environ 38 s de parole.
 
 **Points critiques**
 
@@ -56,14 +56,14 @@ budget = 1 min, 130 mots max, sans démo (indiqué) · demande = une décision
 
 - Les deux jours de diagnostic et les logs tronqués : historique, inutile à la
   décision. À garder sous la main si on te le demande.
-- La refonte du logging : sujet à part. À garder sous la main.
+- La refonte du logging : sujet à part. À garder sous la main si on te le demande.
 - La librairie de parsing essayée : impasse sans conséquence pour Claire.
 - « 40 000 factures » : remplacé par sa conséquence, « une journée ».
 - « 8 % des lignes » : arrondi à « une ligne sur douze », même unité, sans terme
   technique.
 - « CSV », « parser » : vocabulaire d'implémentation, retiré pour ce profil.
 
-Dis-moi ce que tu veux remettre : si ça tient dans la marge (49 mots libres) je
+Dis-moi ce que tu veux remettre : si ça tient dans la marge (43 mots libres : 130 − 5 − 82) je
 l'ajoute, sinon je te dis ce qui doit sortir.
 
 ## Example B — technical audience new to the topic, 2-minute demo
@@ -107,11 +107,10 @@ quittancement (indiquée).
 > `[DÉMO 1 : upload d'un bail]` Je dépose un bail. La réponse arrive en six
 > secondes environ.
 >
-> `[DÉMO 2 : le JSON]` Voici le résultat : toujours les mêmes champs, votre code
-> peut s'appuyer dessus. Derrière, il y a un programme qui lit du texte comme un
-> assistant conversationnel : un modèle de langage. Il peut se tromper. Pensez à
-> un stagiaire qui remplit un formulaire et marque au crayon les cases dont il
-> doute.
+> `[DÉMO 2 : le JSON]` Voici le résultat, dans le format fixe annoncé. Derrière,
+> il y a un programme qui lit du texte et en tire ces champs : un modèle de
+> langage. Il peut se tromper. Pensez à un stagiaire qui remplit un formulaire et
+> marque au crayon les cases dont il doute.
 >
 > `[DÉMO 3 : un champ à confiance basse]` Ici, la note de certitude du champ,
 > son score de confiance, est sous 0,8 : le champ part en relecture humaine. Sur
@@ -119,7 +118,7 @@ quittancement (indiquée).
 >
 > Pouvez-vous brancher le service de quittancement sur POST /extractions ?
 
-147 mots (plafond 162) · environ 68 s de parole + 3 étapes × 15 s = 1 min 53.
+145 mots (plafond 162) · environ 67 s de parole + 3 étapes × 15 s = 1 min 52 au total.
 
 **Points critiques**
 
@@ -141,5 +140,5 @@ quittancement (indiquée).
 - « LLM », « schéma JSON imposé » : remplacés par « modèle de langage » et
   « format fixe », avec leur sens simple avant le terme.
 
-Dis-moi ce que tu veux remettre : si ça tient dans la marge (10 mots libres) je
+Dis-moi ce que tu veux remettre : si ça tient dans la marge (12 mots libres : 162 − 5 − 145) je
 l'ajoute, sinon je te dis ce qui doit sortir.
