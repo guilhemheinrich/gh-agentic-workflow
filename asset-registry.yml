@@ -1834,6 +1834,22 @@ assets:
       gradient.
     category: frameworks-and-libraries
     plugin: frontend
+  - path: skills/tldr/
+    type: skill
+    tags:
+      - documentation
+      - process
+    description: >-
+      TL;DR ("Too Long Didn't Read") for speech: turns a context plus what the user intends to say, show or present into
+      the smallest faithful script that fits 1 to 2 minutes spoken (130 to 260 words, hard cap), adapted to the audience
+      (technical peers, management, or technical people new to the topic). Asks at most 3 refinement questions, names
+      the critical points (max 3), and lists what was cut and why so the user can overrule. Never invents a fact. Use to
+      prepare a daily, a demo, a status update, a steering-committee slot or any talk, or when the user says "tldr",
+      "Too Long Didn't Read", "prépare ton meeting", "prépare mon meeting", "prepare my meeting", "synthétise ce que je
+      veux dire", "résume ce que je vais dire", "prépare ma daily", "prépare ma démo", "fais court", "shorten what I
+      want to say", "make this fit in two minutes", "prep my standup".
+    category: standards
+    plugin: agent-sessions
   - path: skills/wc-live-demos-starlight/
     type: skill
     tags:
