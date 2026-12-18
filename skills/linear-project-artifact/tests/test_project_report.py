@@ -63,7 +63,7 @@ class ProjectReportTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.out = Path(self.tmp.name)
-        project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(self.out)])
+        project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(self.out), "--accept-default-model"])
         self.report = json.loads((self.out / "report.json").read_text(encoding="utf-8"))
 
     def tearDown(self):
@@ -87,7 +87,7 @@ class ProjectReportTest(unittest.TestCase):
     def test_build_writes_a_full_page_without_graph(self):
         narrative = dict(NARRATIVE, milestones={"Staging": "In progress."})
         (self.out / "narrative.json").write_text(json.dumps(narrative), encoding="utf-8")
-        self.assertEqual(project_report.main(["build", "--out", str(self.out)]), 0)
+        self.assertEqual(project_report.main(["build", "--out", str(self.out), "--accept-default-model"]), 0)
         html = (self.out / "report.html").read_text(encoding="utf-8")
         self.assertTrue(html.startswith("<!doctype html>"))
         self.assertIn("<title>Staging then production (made up)</title>", html)
@@ -103,7 +103,7 @@ class ProjectReportTest(unittest.TestCase):
     def test_build_refuses_unknown_ticket_and_status(self):
         bad = dict(NARRATIVE, status="fine", blockers=[{"id": "ZZ-9", "why": "x"}], milestones={"Nope": "x"})
         (self.out / "narrative.json").write_text(json.dumps(bad), encoding="utf-8")
-        self.assertEqual(project_report.main(["build", "--out", str(self.out)]), 1)
+        self.assertEqual(project_report.main(["build", "--out", str(self.out), "--accept-default-model"]), 1)
         self.assertFalse((self.out / "report.html").exists())
 
 
@@ -219,7 +219,7 @@ class DeliveryTest(unittest.TestCase):
             f = Path(tmp) / ".linear.json"
             f.write_text(json.dumps({"team": "TT", "delivery": {"stages": [{"id": "live", "label": "Live", "branches": ["trunk"]}]}}), encoding="utf-8")
             args = project_report.argparse.Namespace(delivery_model=str(f), env=None)
-            self.assertEqual(project_report.load_model(args)["stages"][0]["branches"], ["trunk"])
+            self.assertEqual(project_report.load_model(args)[0]["stages"][0]["branches"], ["trunk"])
 
     def test_model_validation_refuses_reserved_ids_and_loose_overrides(self):
         stage = lambda sid: {"stages": [{"id": sid, "label": "x", "branches": ["main"]}]}
@@ -246,7 +246,7 @@ class DeliveryTest(unittest.TestCase):
     def test_load_model_precedence_with_the_atlas_config(self):
         url = "https://linear.app/acme/project/demo-484d7fc79130"
         model = lambda branch: {"stages": [{"id": "live", "label": "Live", "branches": [branch]}]}
-        branch_of = lambda args: project_report.load_model(args)["stages"][0]["branches"]
+        branch_of = lambda args: project_report.load_model(args)[0]["stages"][0]["branches"]
         with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
             cfg = Path(tmp) / "cfg" / "config.json"
             atlas_config.set_delivery("484d7fc79130", model("from-atlas"), cfg)
@@ -266,7 +266,9 @@ class DeliveryTest(unittest.TestCase):
             bare = project_report.argparse.Namespace(delivery_model=None, env=None)
             self.assertEqual(branch_of(bare), ["from-linear-json"])
             Path(".linear.json").unlink()
-            self.assertEqual(branch_of(ns(project_url=None)), ["main"])               # the default
+            with self.assertRaises(SystemExit):                                       # nothing declared: refused
+                branch_of(ns(project_url=None))
+            self.assertEqual(branch_of(ns(project_url=None, accept_default_model=True)), ["main"])
 
     def test_load_model_reads_the_environment_variable_when_no_flag_is_given(self):
         url = "https://linear.app/acme/project/demo-484d7fc79130"
@@ -275,7 +277,7 @@ class DeliveryTest(unittest.TestCase):
             atlas_config.set_delivery("484d7fc79130", {"stages": [{"id": "live", "label": "L", "branches": ["envvar"]}]}, cfg)
             args = project_report.argparse.Namespace(delivery_model=None, env=None, project_url=url, config=None)
             with _environ(**{atlas_config.ENV_VAR: str(cfg)}):
-                self.assertEqual(project_report.load_model(args)["stages"][0]["branches"], ["envvar"])
+                self.assertEqual(project_report.load_model(args)[0]["stages"][0]["branches"], ["envvar"])
 
     def test_a_malformed_atlas_config_is_a_clean_error_exit(self):
         url = "https://linear.app/acme/project/demo-484d7fc79130"
@@ -420,7 +422,7 @@ class DeliveryTest(unittest.TestCase):
             out = Path(tmp)
             extras = {"MS-1": {"created": "2026-01-01T10:00", "attachments": [pr(2)]}}
             (out / "extras-in.json").write_text(json.dumps(extras), encoding="utf-8")
-            project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(out), "--no-delivery",
+            project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(out), "--no-delivery", "--accept-default-model",
                                  "--extras-json", str(out / "extras-in.json")])
             report = json.loads((out / "report.json").read_text(encoding="utf-8"))
             self.assertFalse(report["delivery"]["resolved"])
@@ -428,7 +430,7 @@ class DeliveryTest(unittest.TestCase):
             e.update(resolved=True, delivery={"MS-1": self.levels([2])}, resolved_at="2026-01-02T10:00+00:00")
             (out / "extras.json").write_text(json.dumps(e), encoding="utf-8")
             (out / "narrative.json").write_text(json.dumps(NARRATIVE), encoding="utf-8")
-            self.assertEqual(project_report.main(["build", "--out", str(out)]), 0)
+            self.assertEqual(project_report.main(["build", "--out", str(out), "--accept-default-model"]), 0)
             html = (out / "report.html").read_text(encoding="utf-8")
             payload = json.loads(html.split('id="payload">')[1].split("</script>")[0].replace("<\\/", "</"))
             self.assertRegex(payload["narrative_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
@@ -438,6 +440,79 @@ class DeliveryTest(unittest.TestCase):
             self.assertEqual(payload["delivery"]["model"]["stages"][0]["id"], "main")   # default model, embedded
             self.assertIn('id="delivery-model"', html)
             self.assertEqual(payload["activity"][0]["d"], "2026-01-01")
+
+
+class ModelRefusalTest(unittest.TestCase):
+    def collect(self, tmp, *extra):
+        return project_report.main(["collect", "--from-json", str(FIXTURE), "--out", tmp, *extra])
+
+    def test_collect_refuses_without_a_declared_model_and_names_the_three_ways(self):
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit) as cm:
+            self.collect(tmp)
+        msg = str(cm.exception)
+        for way in ("--delivery-model", "--env", ".linear.json", "--accept-default-model"):
+            self.assertIn(way, msg)
+        self.assertFalse((Path(tmp) / "extras.json").exists() if Path(tmp).exists() else False)
+
+    def test_explicit_env_is_accepted_and_recorded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.collect(tmp, "--env", "staging=staging", "--env", "prod=main@v*", "--no-delivery"), 0)
+            extras = json.loads((Path(tmp) / "extras.json").read_text(encoding="utf-8"))
+            self.assertEqual(extras["model_source"], "--env")
+            self.assertEqual([st["label"] for st in extras["model"]["stages"]], ["En staging", "En prod"])
+
+    def test_build_refuses_a_default_model_unless_accepted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.collect(tmp, "--accept-default-model"), 0)
+            (Path(tmp) / "narrative.json").write_text(json.dumps(NARRATIVE), encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(project_report.main(["build", "--out", tmp]), 1)
+            self.assertIn("--delivery-model", err.getvalue())
+            self.assertEqual(project_report.main(["build", "--out", tmp, "--accept-default-model"]), 0)
+
+    def test_page_delivery_column_has_three_values_and_no_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.collect(tmp, "--env", "staging=staging", "--env", "prod=main@v*", "--no-delivery")
+            (Path(tmp) / "narrative.json").write_text(json.dumps(NARRATIVE), encoding="utf-8")
+            self.assertEqual(project_report.main(["build", "--out", tmp]), 0)
+            html = (Path(tmp) / "report.html").read_text(encoding="utf-8")
+            self.assertIn("function chipLabel", html)
+            self.assertIn("Hors d\\u00e9ploiement", html)
+            self.assertIn("En staging", html)
+            self.assertIn("En prod", html)
+            self.assertNotIn("\u25d0", html)
+            self.assertIn("sous-ticket(s)</span>", html)                  # kept beside the chip
+            self.assertIn("return [chipLabel(n)]", html)
+
+
+    def refused(self, raw=None, **kw):
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            path = None
+            if raw is not None:
+                path = str(Path(tmp) / "m.json")
+                Path(path).write_text(json.dumps(raw), encoding="utf-8")
+            args = project_report.argparse.Namespace(delivery_model=path, env=None, **kw)
+            with self.assertRaises(SystemExit) as cm:
+                project_report.load_model(args)
+            self.assertIn("--accept-default-model", str(cm.exception))
+
+    def test_origin_alone_does_not_declare_a_model(self):
+        self.refused(origin=["ws/extra"])
+
+    def test_a_model_without_stages_is_not_a_declaration(self):
+        for raw in ({}, {"team": "TT"}, {"delivery": {}}, {"origins": ["ws/repo"]}, {"delivery": {"code_types": ["Bug"]}}):
+            with self.subTest(raw=raw):
+                self.refused(raw)
+
+    def test_an_atlas_config_model_is_declared_and_builds_without_the_flag(self):
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            cfg = Path(tmp) / "config.json"
+            atlas_config.set_delivery("484d7fc79130", {"stages": [{"id": "live", "label": "Live", "branches": ["trunk"]}]}, cfg)
+            out = Path(tmp) / "out"
+            project_report.main(["collect", "https://linear.app/acme/project/demo-484d7fc79130", "--from-json", str(FIXTURE),
+                                 "--out", str(out), "--config", str(cfg), "--no-delivery"])
+            (out / "narrative.json").write_text(json.dumps(NARRATIVE), encoding="utf-8")
+            self.assertEqual(project_report.main(["build", "--out", str(out)]), 0)
 
 
 class RollupTest(unittest.TestCase):
@@ -515,7 +590,7 @@ class RollupTest(unittest.TestCase):
             (out / "extras.json").write_text(json.dumps({"resolved": True, "delivery": {"A-2": self.d("main")}}), encoding="utf-8")
             (out / "narrative.json").write_text(json.dumps({"status": "on_track", "headline": "h", "summary": ["s"],
                                                             "blockers": [], "risks": [], "next": ["n"]}), encoding="utf-8")
-            self.assertEqual(project_report.main(["build", "--out", str(out)]), 0)
+            self.assertEqual(project_report.main(["build", "--out", str(out), "--accept-default-model"]), 0)
             html = (out / "report.html").read_text(encoding="utf-8")
             payload = json.loads(html.split('id="payload">')[1].split("</script>")[0].replace("<\\/", "</"))
             self.assertEqual(payload["nodes"]["A-2"]["parent"], "A-1")
@@ -666,7 +741,7 @@ class OriginsTest(unittest.TestCase):
 
     def test_origin_flag_adds_to_the_model_origins(self):
         args = project_report.argparse.Namespace(delivery_model=None, env=["staging=staging"], origin=["ws/extra", "github:a/b"])
-        self.assertEqual(project_report.load_model(args)["origins"], ["ws/extra", "github:a/b"])
+        self.assertEqual(project_report.load_model(args)[0]["origins"], ["ws/extra", "github:a/b"])
 
     def test_collect_then_build_embed_origins_twice(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -676,7 +751,7 @@ class OriginsTest(unittest.TestCase):
             (out / "x.json").write_text(json.dumps(extras), encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(project_report.main(["collect", "--from-json", str(fixture), "--out", str(out), "--extras-json",
-                                                      str(out / "x.json"), "--no-delivery"]), 0)
+                                                      str(out / "x.json"), "--no-delivery", "--env", "staging=staging"]), 0)
             written = json.loads((out / "extras.json").read_text(encoding="utf-8"))
             self.assertEqual(sorted(written["origins"]), ["acme/app", "ws/repo"])
             rep = json.loads((out / "report.json").read_text(encoding="utf-8"))
@@ -914,7 +989,7 @@ class PayloadRenderTest(unittest.TestCase):
     def test_build_command_still_requires_a_narrative(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(out)])
+            project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(out), "--accept-default-model"])
             with self.assertRaises(FileNotFoundError):
                 project_report.main(["build", "--out", str(out)])
 

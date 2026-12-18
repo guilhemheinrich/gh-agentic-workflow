@@ -82,14 +82,15 @@ def _check_slug(slug):
 
 
 def get_delivery(slug, path=None):
-    """The project's delivery model (normalised), or None when the file or the entry is absent. Lock-free."""
+    """The project's delivery model (normalised), or None when the file, the entry or its
+    `stages` are absent. Lock-free."""
     _check_slug(slug)
     path = Path(path) if path else config_path()
     entry = _load(path)["projects"].get(slug)
     if entry is None:
         return None
     raw = entry.get("delivery") if isinstance(entry, dict) else None
-    if raw is None:
+    if raw is None or (isinstance(raw, dict) and "stages" not in raw):   # no stages: the default would fill them in
         return None
     try:
         return delivery.normalize_model(raw)

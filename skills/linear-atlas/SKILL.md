@@ -149,8 +149,9 @@ atlas config, and the delivery is re-resolved at once. The view needs the cache 
 **atlas config**, the one file where a project declares its delivery model; `project_report.py collect` reads
 the same file (it also takes `--config`). The model of a project is taken, first hit wins, from
 `--delivery-model FILE` (collect only), then `--env NAME=BRANCH[@TAG]` (collect only), then **the atlas config**,
-then the `delivery` key of `./.linear.json`, then the default (one stage: merged into `main`); `serve` has no
-flag for the first two, so there the config, else the default. Format, keyed by the project's slugId (made-up example):
+then the `delivery` key of `./.linear.json`. With none of them `collect` and `build` refuse to run
+(`--accept-default-model` allows the one-stage "merged into `main`" model). `serve` reads only the config: without
+an entry it resolves with that default and the Livraison view says in words that no model is declared. Format, keyed by the project's slugId (made-up example):
 
 ```json
 {"format": "linear-atlas-config/1",
