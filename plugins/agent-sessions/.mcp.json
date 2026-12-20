@@ -1,5 +1,12 @@
 {
   "mcpServers": {
+    "forge": {
+      "command": "python3",
+      "args": [
+        "-I",
+        "${CLAUDE_PLUGIN_ROOT}/skills/forge-mcp/forge_mcp.py"
+      ]
+    },
     "lw": {
       "command": "python3",
       "args": [

@@ -1,0 +1,11 @@
+{
+ "values": [
+  {
+   "key": "prs:**:staging",
+   "name": "Pipeline - pullrequests: **",
+   "state": "SUCCESSFUL",
+   "url": "https://bitbucket.org/ws/repo/pipelines/results/70",
+   "updated_on": "2026-11-12T08:56:59.743634+00:00"
+  }
+ ]
+}
