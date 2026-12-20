@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Run the plugin-builder tests on every commit being pushed, before it leaves.
+# "Publish dist" runs the same suite on main and silently stops publishing when
+# it fails (dist stayed at v0.24.0 for days after forge-mcp broke two tests).
+# The suite runs on a clean `git archive` of the pushed commit, not on the
+# working tree: untracked worktrees and files would make it fail spuriously.
+# Docker only. Bypass once with `git push --no-verify`.
+set -euo pipefail
+
+repo=$(git rev-parse --show-toplevel)
+zero=0000000000000000000000000000000000000000
+image=node:lts-slim
+
+if ! docker info >/dev/null 2>&1; then
+  echo "pre-push: Docker is not running; cannot run the plugin-builder tests." >&2
+  echo "pre-push: start Docker, or bypass once with: git push --no-verify" >&2
+  exit 1
+fi
+
+status=0
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # branch deletion
+  work=$(mktemp -d "${TMPDIR:-/tmp}/pre-push.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  git -C "$repo" archive "$local_sha" | tar -x -C "$work"
+
+  # Reuse the checkout's node_modules when present (pure-JS deps), else install.
+  if [ -d "$repo/node_modules" ]; then
+    deps=(-v "$repo/node_modules:/w/node_modules:ro")
+    cmd='npm run -s test:plugins'
+  else
+    deps=()
+    cmd='npm ci --ignore-scripts --silent && npm run -s test:plugins'
+  fi
+
+  echo "pre-push: plugin-builder tests on ${local_sha:0:7}..." >&2
+  if ! out=$(docker run --rm -v "$work:/w" "${deps[@]}" -w /w "$image" sh -c "$cmd" 2>&1); then
+    echo "$out" | grep -E '^✖|AssertionError|^ℹ (pass|fail)' >&2 || echo "$out" >&2
+    echo "pre-push: plugin-builder tests failed on ${local_sha:0:7}; push refused." >&2
+    echo "pre-push: Publish dist would fail on main. Fix, or bypass once with --no-verify." >&2
+    status=1
+  fi
+  rm -rf "$work"
+  trap - EXIT
+done
+
+exit $status

@@ -12,6 +12,7 @@
     "tsx": "^4.19.3"
   },
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "build:plugins": "node scripts/build-plugins.mjs",
     "test:plugins": "node --test scripts/plugin-builder/build.test.mjs"
   }
