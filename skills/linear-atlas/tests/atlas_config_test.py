@@ -34,6 +34,10 @@ class AtlasConfigTest(unittest.TestCase):
             os.environ[atlas_config.ENV_VAR] = self.saved_env
         self.tmp.cleanup()
 
+    def listing(self):
+        """Directory content without the lock sidecar (writers keep it; it is never deleted)."""
+        return sorted(p.name for p in self.path.parent.iterdir() if not p.name.endswith(".lock"))
+
     def test_round_trip_creates_the_directory_and_a_readable_file(self):
         self.assertIsNone(atlas_config.get_delivery(SLUG, self.path))       # no file yet: nothing declared
         written = atlas_config.set_delivery(SLUG, MODEL, self.path)
@@ -43,7 +47,7 @@ class AtlasConfigTest(unittest.TestCase):
         self.assertEqual(on_disk["format"], "linear-atlas-config/1")
         self.assertEqual(on_disk["projects"][SLUG]["delivery"]["format"], "delivery-model/1")
         self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o644)
-        self.assertEqual([p.name for p in self.path.parent.iterdir()], ["config.json"])   # no temp file left
+        self.assertEqual(self.listing(), ["config.json"])   # no temp file left
 
     def test_a_project_without_an_entry_reads_none(self):
         atlas_config.set_delivery(SLUG, MODEL, self.path)
@@ -82,7 +86,7 @@ class AtlasConfigTest(unittest.TestCase):
             self.assertEqual(self.path.read_text(encoding="utf-8"), text)
             with self.assertRaises(atlas_config.ConfigError):
                 atlas_config.get_delivery(SLUG, self.path)
-            self.assertEqual([p.name for p in self.path.parent.iterdir()], ["config.json"])
+            self.assertEqual(self.listing(), ["config.json"])
 
     def test_a_stored_invalid_model_is_a_config_error_on_read(self):
         self.path.parent.mkdir(parents=True)
@@ -112,6 +116,21 @@ class AtlasConfigTest(unittest.TestCase):
         self.assertEqual(atlas_config.get_delivery("aaaaaaaaaaaa", self.path)["stages"][0]["branches"], ["trunk"])
         self.assertEqual(atlas_config.get_delivery("bbbbbbbbbbbb", self.path)["stages"][0]["branches"], ["release"])
 
+    def test_two_processes_writing_two_projects_both_survive(self):
+        import subprocess
+        code = ("import sys; sys.path.insert(0, %r); import atlas_config\n"
+                "slug, branch, path = sys.argv[1:]\n"
+                "for _ in range(25):\n"
+                "    atlas_config.set_delivery(slug, {'stages': [{'id': 'live', 'label': 'L', 'branches': [branch]}]}, path)\n"
+                % str(HERE.parent / "scripts"))
+        procs = [subprocess.Popen([sys.executable, "-I", "-c", code, slug, branch, str(self.path)], stderr=subprocess.PIPE, text=True)
+                 for slug, branch in (("aaaaaaaaaaaa", "trunk"), ("bbbbbbbbbbbb", "release"), ("cccccccccccc", "main"))]
+        for proc in procs:
+            _, err = proc.communicate()
+            self.assertEqual(proc.returncode, 0, err)
+        for slug, branch in (("aaaaaaaaaaaa", "trunk"), ("bbbbbbbbbbbb", "release"), ("cccccccccccc", "main")):
+            self.assertEqual(atlas_config.get_delivery(slug, self.path)["stages"][0]["branches"], [branch])
+
     def test_other_projects_and_unknown_keys_are_preserved(self):
         self.path.parent.mkdir(parents=True)
         doc = {"format": "linear-atlas-config/1", "future": {"x": 1},
@@ -127,12 +146,14 @@ class AtlasConfigTest(unittest.TestCase):
     def test_get_is_lock_free_and_works_on_a_read_only_directory(self):
         atlas_config.set_delivery(SLUG, MODEL, self.path)
         before = sorted(p.name for p in self.path.parent.iterdir())
+        (self.path.parent / "config.json.lock").unlink()                  # a reader must not need it, nor recreate it
+        before.remove("config.json.lock")
         os.chmod(self.path.parent, 0o555)
         try:
             self.assertIsNotNone(atlas_config.get_delivery(SLUG, self.path))
         finally:
             os.chmod(self.path.parent, 0o755)
-        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), before)   # no lockfile created
+        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), before)   # get created no lockfile
 
     def test_path_precedence_cli_then_env_then_default(self):
         self.assertEqual(atlas_config.config_path(), atlas_config.DEFAULT_PATH)

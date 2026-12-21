@@ -48,10 +48,6 @@ BASE_LABELS = {"none": "Sans PR", "open": "PR ouverte (code pas mergé)", "merge
 CODE_TYPES = ("Technical task", "Feature", "Bug", "Improvement")   # a Question or a Proof never merges code
 MAX_STAGES = 4
 STAGE_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")
-# Ids a stage may not take: the fixed levels, plus the template's own not-delivered buckets
-# (a stage called "done" would collide with "done without code").
-RESERVED_STAGE_IDS = BASE_LEVELS + ("done", "started", "todo")
-OVERRIDE_KEYS = ("branches", "tag")                       # what a per-repository override may change
 
 
 def default_model():
@@ -66,6 +62,10 @@ def normalize_model(raw):
         return default_model()
     if not isinstance(raw, dict):
         raise ValueError("the delivery model must be a JSON object")
+    # Ids a stage may not take: the fixed levels, plus the template's own not-delivered buckets
+    # (a stage called "done" would collide with "done without code").
+    reserved = BASE_LEVELS + ("done", "started", "todo")
+    override_keys = ("branches", "tag")                  # what a per-repository override may change
     errors, base = [], default_model()
     code_types = raw.get("code_types", base["code_types"])
     if not (isinstance(code_types, list) and all(isinstance(t, str) and t for t in code_types)):
@@ -84,9 +84,9 @@ def normalize_model(raw):
             errors.append("%s must be an object" % where)
             continue
         sid, label, branches, tag = st.get("id"), st.get("label"), st.get("branches"), st.get("tag")
-        if not (isinstance(sid, str) and STAGE_ID_RE.match(sid)) or sid in RESERVED_STAGE_IDS or sid in seen:
+        if not (isinstance(sid, str) and STAGE_ID_RE.match(sid)) or sid in reserved or sid in seen:
             errors.append("%s.id must be a unique string, lowercase [a-z0-9_-] and not one of %s"
-                          % (where, "/".join(RESERVED_STAGE_IDS)))
+                          % (where, "/".join(reserved)))
         if isinstance(sid, str):
             seen.add(sid)
         if not (isinstance(label, str) and label.strip()):
@@ -115,7 +115,7 @@ def normalize_model(raw):
                 if sid not in ids or not isinstance(patch, dict):
                     problems.append("%s must be a {branches, tag} object of an existing stage id" % at)
                     continue
-                extra = sorted(k for k in patch if k not in OVERRIDE_KEYS)
+                extra = sorted(k for k in patch if k not in override_keys)
                 if extra:
                     problems.append("%s may only set branches and tag, not %s" % (at, ", ".join(map(str, extra))))
                 if "branches" in patch and not (isinstance(patch["branches"], list) and patch["branches"]
@@ -123,7 +123,7 @@ def normalize_model(raw):
                     problems.append("%s.branches must be a non-empty list of branch names" % at)
                 if "tag" in patch and not (isinstance(patch["tag"], str) and patch["tag"]):
                     problems.append("%s.tag must be a tag glob such as v*" % at)
-                kept[name][sid] = {k: patch[k] for k in OVERRIDE_KEYS if k in patch}
+                kept[name][sid] = {k: patch[k] for k in override_keys if k in patch}
         if problems:
             raise ValueError("\n".join(problems))
         repos = kept

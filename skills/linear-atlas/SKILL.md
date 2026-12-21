@@ -655,7 +655,7 @@ For the MCP server set `LW_BIN=D:/path/to/scripts/watchers-docker/lw.cmd` (forwa
 against a live project** (2026-11-09; JSON export, `check`, legend and richer cards
 2026-11-10):
 
-- `scripts/linear_deps.py`, `scripts/linear_serve.py`, `scripts/linear_store.py`, `scripts/linear_sync.py`, `tests/linear_deps_test.py`,
+- `scripts/linear_deps.py`, `scripts/linear_serve.py`, `scripts/linear_store.py`, `scripts/linear_sync.py`, `scripts/atlas_config.py`, `tests/linear_deps_test.py`,
   `tests/run-linear-deps-in-docker.sh`, four made-up fixtures, one sample SVG.
 - 51 tests in Docker. The upstream chains: direct and transitive blockers, outside
   blockers only when drawn, a cycle that ends without listing the issue itself, the

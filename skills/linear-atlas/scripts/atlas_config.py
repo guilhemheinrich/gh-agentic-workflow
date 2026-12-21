@@ -14,18 +14,25 @@ at will), a declaration of what "prod" means is not.
 Path, first hit wins: the `--config` flag, `$LINEAR_ATLAS_CONFIG`, `~/.config/linear-atlas/config.json`.
 
 * `get_delivery` never writes and takes no lock, so it works on a read-only mount.
-* `set_delivery` serialises writers of this process with a lock, re-reads the file under it, writes a
+* `set_delivery` serialises writers (threads of this process, and other processes through an `flock` on
+  the sidecar `<config>.lock`, never deleted), re-reads the file under it, writes a
   temporary file in the same directory and `os.replace`s it (readers see the old or the new file, never
   half of one). A file that does not parse is never overwritten: `ConfigError` names it and stops.
 
 Standard library only; the model is validated by `delivery.normalize_model` of linear-project-artifact.
 """
+import contextlib
 import json
 import os
 import sys
 import tempfile
 import threading
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:      # not POSIX: writers of one process stay serialised, processes are not
+    fcntl = None
 
 # `python -I` drops the script directory from sys.path, and `delivery` lives in the sibling skill.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "linear-project-artifact" / "scripts"))
@@ -98,7 +105,7 @@ def set_delivery(slug, model, path=None):
     _check_slug(slug)
     clean = delivery.normalize_model(model)
     path = Path(path) if path else config_path()
-    with _WRITE_LOCK:
+    with _WRITE_LOCK, _file_lock(path):
         doc = _load(path)                                  # re-read under the lock: keep other writers' work
         entry = doc["projects"].get(slug)
         if not isinstance(entry, dict):
@@ -107,6 +114,21 @@ def set_delivery(slug, model, path=None):
         doc["projects"][slug] = entry
         _replace(path, doc)
     return clean
+
+
+@contextlib.contextmanager
+def _file_lock(path):
+    """Exclusive advisory lock shared with other processes; only writers take it, so reading stays lock-free."""
+    if fcntl is None:
+        yield
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(str(path) + ".lock", "a") as fh:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 def _replace(path, doc):
