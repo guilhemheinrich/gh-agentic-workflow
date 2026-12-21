@@ -228,6 +228,14 @@ class Store:
                 "revision=revision+1, resolved_at=excluded.resolved_at, status='ready', error=NULL, "
                 "warnings_json=excluded.warnings_json", (slug, extras_json, resolved_at, warnings_json))
 
+    def mark_snapshot_pending(self, slug):
+        """The inputs changed (a model was saved): the stored result no longer answers the question. It is
+        kept (revision included) until the next run replaces it, but its status says `pending`."""
+        c = self.conn()
+        with self.lock, c:
+            c.execute("INSERT OR IGNORE INTO delivery_snapshot(slug_id) VALUES(?)", (slug,))
+            c.execute("UPDATE delivery_snapshot SET status='pending', error=NULL WHERE slug_id=?", (slug,))
+
     def fail_snapshot(self, slug, error):
         """A run failed: keep the previous result and say so (`error`), without touching the revision."""
         c = self.conn()

@@ -144,6 +144,8 @@ class DeliveryJobs:
         self.enqueue(slug)
 
     def model_saved(self, slug):
+        """A delivery model was saved: the snapshot reads `pending` from now on (before any run), and a run is queued."""
+        self.store.mark_snapshot_pending(slug)
         self.enqueue(slug)
 
     def enqueue(self, slug):
