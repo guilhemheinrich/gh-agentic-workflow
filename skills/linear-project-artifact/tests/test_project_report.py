@@ -5,8 +5,11 @@ import json
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -607,6 +610,148 @@ class GitHubProviderTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             res = delivery.pr_level(("github", "o", "r", 1), c, delivery.default_model())
         self.assertEqual((res["level"], res["note"]), (None, "provider unavailable"))
+
+
+class StubGitHub:
+    """A local HTTP server standing in for api.github.com: `routes` {path: (status, body, headers)}; it records
+    every request as (path, headers). A route body of None means "sleep 1.5 s, then answer" (timeout tests)."""
+
+    def __init__(self, routes):
+        self.routes, self.seen = routes, []
+        stub = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                stub.seen.append((self.path, dict(self.headers)))
+                status, body, headers = stub.routes.get(self.path, (404, {"message": "Not Found"}, {}))
+                try:
+                    if body is None:
+                        time.sleep(1.5)
+                        status, body = 200, {}
+                    raw = json.dumps(body).encode()
+                    self.send_response(status)
+                    for k, v in headers.items():
+                        self.send_header(k, v)
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                except OSError:
+                    pass                                    # the client gave up (timeout test)
+
+            def log_message(self, *args):
+                pass
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
+
+    def __enter__(self):
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class GitHubApiRunnerTest(unittest.TestCase):
+    """The urllib runner of the GitHub provider (no `gh` in the serve container), against a local stub server."""
+    TOKEN = "ghp_faketoken1234567890"
+
+    def runner(self, stub, timeout=60):
+        return delivery.github_api_runner(self.TOKEN, api=stub.url, timeout=timeout)
+
+    def test_200_returns_the_body_and_sends_the_bearer_token(self):
+        with StubGitHub({"/repos/o/r/pulls/7": (200, {"state": "open"}, {})}) as stub:
+            code, out, err = self.runner(stub)(["gh", "api", "repos/o/r/pulls/7"])
+        self.assertEqual((code, json.loads(out), err), (0, {"state": "open"}, ""))
+        path, headers = stub.seen[0]
+        self.assertEqual(headers["Authorization"], "Bearer " + self.TOKEN)
+        self.assertIn("github", headers["Accept"])
+
+    def test_404_is_a_not_found_answer_not_an_outage(self):
+        with StubGitHub({}) as stub:
+            code, out, err = self.runner(stub)(["gh", "api", "repos/o/r/pulls/404"])
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("404", err)
+        self.assertNotIn(self.TOKEN, err)
+
+    def test_unusable_answers_raise_provider_unavailable_without_the_token(self):
+        routes = {"/repos/o/r/pulls/%d?per_page=100" % code: (code, {"message": "no"}, {}) for code in (401, 403, 429, 500, 503)}
+        err = io.StringIO()
+        with StubGitHub(routes) as stub, contextlib.redirect_stderr(err):
+            run = self.runner(stub)
+            for code in (401, 403, 429, 500, 503):
+                with self.subTest(code=code):
+                    with self.assertRaises(delivery.ProviderUnavailable) as ctx:
+                        run(["gh", "api", "repos/o/r/pulls/%d?per_page=100" % code])
+                    text = str(ctx.exception)
+                    self.assertIn("HTTP %d" % code, text)
+                    self.assertIn("repos/o/r/pulls/%d" % code, text)
+                    self.assertNotIn("per_page", text)          # the query string stays out
+                    self.assertNotIn(self.TOKEN, text)
+                    self.assertNotIn(self.TOKEN, repr(ctx.exception.__context__))
+        self.assertNotIn(self.TOKEN, err.getvalue())
+
+    def test_timeout_and_unreachable_server_raise_provider_unavailable(self):
+        with StubGitHub({"/slow": (200, None, {})}) as stub:
+            with self.assertRaises(delivery.ProviderUnavailable) as ctx:
+                self.runner(stub, timeout=0.3)(["gh", "api", "slow"])
+            self.assertNotIn(self.TOKEN, str(ctx.exception))
+        with self.assertRaises(delivery.ProviderUnavailable) as ctx:   # the stub is shut down: connection refused
+            self.runner(stub)(["gh", "api", "repos/o/r/pulls/1"])
+        self.assertNotIn(self.TOKEN, str(ctx.exception))
+
+    def test_the_token_is_never_sent_to_another_host_on_redirect(self):
+        with StubGitHub({}) as elsewhere:
+            routes = {"/repos/old/r/pulls/1": (301, {}, {"Location": elsewhere.url + "/leak"}),
+                      "/repos/o/r/pulls/2": (301, {}, {"Location": "/repos/o/r/pulls/3"}),
+                      "/repos/o/r/pulls/3": (200, {"state": "open"}, {})}
+            with StubGitHub(routes) as stub:
+                run = self.runner(stub)
+                with self.assertRaises(delivery.ProviderUnavailable):      # cross-host: refused, nothing sent
+                    run(["gh", "api", "repos/old/r/pulls/1"])
+                self.assertEqual(elsewhere.seen, [])
+                code, out, _ = run(["gh", "api", "repos/o/r/pulls/2"])      # same host: followed
+                self.assertEqual((code, json.loads(out)["state"]), (0, "open"))
+
+    def test_the_provider_resolves_a_pull_request_through_the_runner(self):
+        sha = "abc123def456abc123def456"
+        routes = {"/repos/o/r/pulls/5": (200, {"state": "closed", "merged": True, "base": {"ref": "develop"},
+                                              "merge_commit_sha": sha}, {}),
+                  "/repos/o/r/compare/%s...develop" % sha: (200, {"status": "identical"}, {}),
+                  "/repos/o/r/compare/%s...main" % sha: (200, {"status": "diverged"}, {})}
+        model = delivery.normalize_model(project_report.parse_envs(["staging=develop,main"]))
+        with StubGitHub(routes) as stub:
+            c = delivery.Clients(factories={"github": lambda: delivery.GitHub(runner=self.runner(stub))})
+            res = delivery.pr_level(("github", "o", "r", 5), c, model)
+        self.assertEqual((res["level"], res["dest"], res["branches"], res["stages"]),
+                         ("staging", "develop", {"develop": True, "main": False}, {"staging": True}))
+
+    def test_a_401_is_recorded_as_a_runtime_failure_without_leaking_the_token(self):
+        err = io.StringIO()
+        with StubGitHub({"/repos/acme/app/pulls/5": (401,{"message": "Bad credentials"}, {})}) as stub, \
+                contextlib.redirect_stderr(err):
+            c = delivery.Clients(factories={"github": lambda: delivery.GitHub(runner=self.runner(stub)),
+                                            "bitbucket": lambda: FakeBitbucket()})
+            res = delivery.resolve({"A-1": [gh(5)], "A-2": [pr(3)]}, c, delivery.default_model())
+        self.assertEqual(res["A-1"]["prs"][0]["unavailable"], "runtime_failure")
+        self.assertEqual(res["A-2"]["level"], "main")               # the other provider still resolves
+        self.assertEqual((set(c.failed), c.not_configured), ({"github"}, set()))
+        self.assertNotIn(self.TOKEN, err.getvalue())
+        self.assertNotIn(self.TOKEN, json.dumps(res) + str(c.failed))
+
+    def test_from_environment_picks_gh_then_the_token_then_nothing(self):
+        def provider(which, env):
+            with mock.patch.object(delivery.shutil, "which", return_value=which), \
+                    mock.patch.dict(os.environ, env, clear=True):
+                return delivery.GitHub.from_environment()
+        self.assertIs(provider("/usr/bin/gh", {"GH_TOKEN": self.TOKEN}).runner, delivery.run_gh)   # gh wins, unchanged
+        self.assertIs(provider("/usr/bin/gh", {}).runner, delivery.run_gh)
+        via_token = provider(None, {"GH_TOKEN": self.TOKEN})
+        self.assertIsNot(via_token.runner, delivery.run_gh)
+        self.assertIsNone(provider(None, {}))
+        self.assertIsNone(provider(None, {"GH_TOKEN": ""}))
+        self.assertNotIn(self.TOKEN, repr(via_token))
 
 
 if __name__ == "__main__":
