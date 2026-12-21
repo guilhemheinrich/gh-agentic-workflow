@@ -141,6 +141,9 @@ class DeliveryJobs:
                 self._enqueue(slug)
 
     def refresh(self, slug):
+        """The page's Refresh: like a model save, the snapshot reads `pending` at once (the previous result and its
+        revision are kept) and a run is queued, so the page waits for revision + 1 instead of showing stale data."""
+        self.store.mark_snapshot_pending(slug)
         self.enqueue(slug)
 
     def model_saved(self, slug):
