@@ -142,7 +142,8 @@ query($id: String!, $after: String) {
 
 
 class ProviderUnavailable(Exception):
-    """The provider cannot be used at all (missing credentials, `gh` absent or not logged in)."""
+    """The provider cannot be used for the rest of the run (`gh` absent or not logged in, Bitbucket answering
+    401/403/429/5xx or unreachable). The caller records it and the other providers carry on."""
 
 
 class Provider:
@@ -192,7 +193,8 @@ def load_credentials(path=None):
 
 
 class Bitbucket(Provider):
-    """Bitbucket Cloud REST, read-only, cached; `get` returns the JSON, or None for a 404."""
+    """Bitbucket Cloud REST, read-only, cached; `get` returns the JSON, or None for a 404 (anything else that
+    is not a success raises ProviderUnavailable)."""
     kind = "bitbucket"
     url_re = re.compile(r"^https?://bitbucket\.org/([^/]+)/([^/]+)/pull-requests/(\d+)")
     url_fmt = "https://bitbucket.org/%s/%s/pull-requests/%d"
@@ -216,12 +218,13 @@ class Bitbucket(Provider):
             with urllib.request.urlopen(req, timeout=60) as resp:
                 data = json.load(resp)
         except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                data = None
-            else:
-                raise SystemExit("error: Bitbucket answered HTTP %d for %s" % (exc.code, path.split("?")[0]))
+            if exc.code != 404:                       # 401/403 credentials, 429 quota, 5xx outage: nothing more to ask
+                raise ProviderUnavailable("Bitbucket answered HTTP %d for %s" % (exc.code, path.split("?")[0]))
+            data = None
         except urllib.error.URLError as exc:
-            raise SystemExit("error: cannot reach Bitbucket: %s" % exc.reason)
+            raise ProviderUnavailable("cannot reach Bitbucket: %s" % exc.reason)
+        except (OSError, ValueError) as exc:          # read timeout, connection reset, a body that is not JSON
+            raise ProviderUnavailable("Bitbucket answered unusably (%s)" % type(exc).__name__)
         self.cache[path] = data
         return data
 
@@ -344,36 +347,60 @@ def pr_url(kind, owner, repo, number):
 
 
 class Clients:
-    """One lazily built provider per kind. `factories` {kind: callable() -> provider or None} replaces the defaults (tests)."""
+    """One lazily built provider per kind. `factories` {kind: callable() -> provider or None} replaces the defaults (tests).
+
+    A provider that cannot be used is recorded one of two ways, never both:
+    * `not_configured`  kinds with no factory or whose factory returned None (no credentials, no `gh`);
+    * `failed`          {kind: reason} for providers that broke while running (Bitbucket 401, `gh` logged out)."""
 
     def __init__(self, creds_path=None, factories=None):
         self.factories = factories if factories is not None else {
             cls.kind: (lambda cls=cls: cls.from_environment(creds_path)) for cls in PROVIDER_CLASSES}
         self.built, self.warned = {}, set()
+        self.not_configured, self.failed = set(), {}
 
     def get(self, kind, quiet=False):
         """The provider of `kind`, or None when unavailable (warned once on stderr unless `quiet`)."""
+        if kind in self.failed:
+            return None
         if kind not in self.built:
             factory = self.factories.get(kind)
             self.built[kind] = factory() if factory else None
+            if self.built[kind] is None:
+                self.not_configured.add(kind)
         if self.built[kind] is None and not quiet:
-            self.mark_unavailable(kind)
+            self.warn(kind, "not configured: %s" % self.reason_not_configured(kind))
         return self.built[kind]
 
+    @staticmethod
+    def reason_not_configured(kind):
+        return next((c for c in PROVIDER_CLASSES if c.kind == kind), Provider).unavailable_reason
+
     def mark_unavailable(self, kind, reason=None):
+        """Record a runtime failure: the provider is dropped for the rest of the run."""
         self.built[kind] = None
+        self.not_configured.discard(kind)
+        self.failed[kind] = reason or "failed"
+        self.warn(kind, "failed at runtime: %s" % self.failed[kind])
+
+    def warn(self, kind, why):
         if kind not in self.warned:
             self.warned.add(kind)
-            cls = next((c for c in PROVIDER_CLASSES if c.kind == kind), Provider)
-            print("warning: %s provider unavailable (%s); its pull requests are not resolved"
-                  % (kind, reason or cls.unavailable_reason), file=sys.stderr)
+            print("warning: %s provider unavailable (%s); its pull requests are not resolved" % (kind, why), file=sys.stderr)
+
+    def why_unavailable(self, kind):
+        """"runtime_failure" or "not_configured", for a provider `get` returned None for."""
+        return "runtime_failure" if kind in self.failed else "not_configured"
 
     def any_available(self):
         return any(self.get(kind, quiet=True) is not None for kind in self.factories)
 
 
-def stage_reached(provider, ref, commit, stage):
-    if not any(provider.contains(ref, commit, b) for b in stage["branches"]):
+def stage_reached(provider, ref, commit, stage, branches=None):
+    """Whether `commit` reached `stage`. `branches` {branch: bool} are answers already measured (no provider call
+    for them); a branch missing from it is asked."""
+    held = branches if branches is not None else {}
+    if not any(held[b] if b in held else provider.contains(ref, commit, b) for b in stage["branches"]):
         return False
     if not stage.get("tag"):
         return True
@@ -387,7 +414,7 @@ def pr_level(pr, clients, model):
     entry = {"repo": "%s/%s" % ref, "id": number, "url": pr_url(kind, owner, repo, number)}
     provider = clients.get(kind)
     if provider is None:
-        return dict(entry, state="UNKNOWN", level=None, note="provider unavailable")
+        return dict(entry, state="UNKNOWN", level=None, note="provider unavailable", unavailable=clients.why_unavailable(kind))
     try:
         info = provider.pull_request(ref, number)
         if info is None:
@@ -401,14 +428,21 @@ def pr_level(pr, clients, model):
         commit = info.get("commit")
         if not commit:
             return dict(entry, level="merged", note="merged without a merge commit; branches not checked")
-        level = "merged"
-        for stage in stages_for(model, ref):         # ascending: the highest hit wins
-            if stage_reached(provider, ref, commit, stage):
+        stages = stages_for(model, ref)
+        branches = {}                                # every branch the stages name, each asked once
+        for stage in stages:
+            for b in stage["branches"]:
+                if b not in branches:
+                    branches[b] = bool(provider.contains(ref, commit, b))
+        level, reached = "merged", {}
+        for stage in stages:                         # ascending: the highest hit wins
+            reached[stage["id"]] = stage_reached(provider, ref, commit, stage, branches)
+            if reached[stage["id"]]:
                 level = stage["id"]
     except ProviderUnavailable as exc:
         clients.mark_unavailable(kind, str(exc))
-        return dict(entry, state="UNKNOWN", level=None, note="provider unavailable")
-    return dict(entry, level=level, commit=commit[:12])
+        return dict(entry, state="UNKNOWN", level=None, note="provider unavailable", unavailable="runtime_failure")
+    return dict(entry, level=level, commit=commit[:12], branches=branches, stages=reached)
 
 
 def ticket_delivery(urls, clients, model):
