@@ -43,4 +43,5 @@ verified:                   # bootstrap results, see SKILL.md
   negative_tag_wildcard: null
   links_survive_move: null
   completed_hidden_in_app: null
+  journal_date_searchable: null
 ```
