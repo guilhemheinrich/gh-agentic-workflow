@@ -35,6 +35,22 @@ def labelled():
     return data
 
 
+class RefreshHookTest(unittest.TestCase):
+    def test_refresh_queues_the_delivery_run_even_when_the_linear_reread_fails(self):
+        calls = []
+
+        class Jobs:
+            def refresh(self, slug):
+                calls.append(("delivery", slug))
+
+        def backfill(slug):
+            calls.append(("backfill", slug))
+            raise SystemExit("error: Linear is down")
+        with self.assertRaises(SystemExit):
+            ls.chain_refresh(Jobs(), backfill)("abc")
+        self.assertEqual(calls, [("delivery", "abc"), ("backfill", "abc")])
+
+
 class FilterTest(unittest.TestCase):
     def test_no_filter_keeps_everything(self):
         data = load()
