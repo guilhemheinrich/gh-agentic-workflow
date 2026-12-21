@@ -121,12 +121,48 @@ shows it in an iframe so the hover preview keeps working. The project is fetched
 once and reused for 60 s; **Refresh** refetches it from Linear.
 
 ```bash
-mkdir -p ~/.cache/linear-atlas
+mkdir -p ~/.cache/linear-atlas ~/.config/linear-atlas
 docker run --rm -e LINEAR_API_KEY -p 127.0.0.1:4420:4420 \
-  -v "$PWD/skills/linear-atlas/scripts":/s:ro -v ~/.cache/linear-atlas:/data -w /s python:3.12-slim \
+  -v "$PWD/skills":/skills:ro -w /skills/linear-atlas/scripts \
+  -v ~/.cache/linear-atlas:/data -v ~/.config/linear-atlas:/root/.config/linear-atlas \
+  python:3.12-slim \
   python -B -I linear_deps.py serve --host 0.0.0.0 --port 4420 --db /data/linear.sqlite
 open http://localhost:4420
 ```
+
+The whole `skills/` directory is mounted, not only `scripts/`: the daemon imports the delivery resolver
+of the sibling `agent-sessions:linear-project-artifact` skill. `~/.config/linear-atlas` is writable because the model
+editor of the page saves into it. For the **Livraison** view to see pull requests, also pass the credentials
+of the Git hosts (`-e GH_TOKEN`; for Bitbucket `-v ~/.config/modelo-workspace/bitbucket:/root/.config/modelo-workspace/bitbucket:ro`,
+or `-e BB_EMAIL -e BB_TOKEN`). `scripts/atlas-serve.sh` (last section) does all of this for you.
+
+#### The Livraison view and the atlas config
+
+The page has a **Graphe / Livraison** switch. **Livraison** shows the artifact page of the selected project
+(`/report?project=<slugId>`, the `linear-project-artifact` template) in place of the graph: per ticket, the
+stage reached by its pull requests (merged, then each stage of the delivery model), with a banner above it
+for the state of the background job (pending, error, stale providers). **Modèle de livraison** opens the
+editor of the project's model: it is saved with `PUT /api/delivery-model?project=<slugId>`, written into the
+atlas config, and the delivery is re-resolved at once. The view needs the cache (`--no-db` answers 503).
+
+`--config PATH` (default `$LINEAR_ATLAS_CONFIG`, else `~/.config/linear-atlas/config.json`) names the
+**atlas config**, the one file where a project declares its delivery model; `project_report.py collect` reads
+the same file (it also takes `--config`). The model of a project is taken, first hit wins, from
+`--delivery-model FILE` (collect only), then `--env NAME=BRANCH[@TAG]` (collect only), then **the atlas config**,
+then the `delivery` key of `./.linear.json`, then the default (one stage: merged into `main`); `serve` has no
+flag for the first two, so there the config, else the default. Format, keyed by the project's slugId (made-up example):
+
+```json
+{"format": "linear-atlas-config/1",
+ "projects": {"484d7fc79130": {"delivery": {"format": "delivery-model/1", "stages": [
+   {"id": "staging", "label": "En staging", "branches": ["develop", "main"]},
+   {"id": "prod", "label": "En prod", "branches": ["main"], "tag": "v*"}]}}}}
+```
+
+It is a config file, not a table of the SQLite cache: the cache is disposable, this is not. Reading never
+writes and takes no lock, so the file can sit on a `:ro` mount; writing (`atlas_config.set_delivery`) locks,
+re-reads, writes a temp file next to it and renames it (mode 0644). A file that does not parse is reported
+(`ConfigError`) and never overwritten.
 
 The key never leaves the process. `--host 0.0.0.0` is for inside the container only:
 the `-p 127.0.0.1:` mapping keeps the page on your machine, and the server refuses any
@@ -142,9 +178,44 @@ container. The API key is never written to the file.
 
 The tables follow Linear's entities and association tables: `teams`, `users`, `workflow_states`,
 `projects` (+ `project_teams`, `project_members`), `milestones`, `labels`, `issues` (+ `issue_labels`),
-`issue_relations`, and `sync_state` (the watermarks and the last error). `linear_store.py` returns the
+`issue_relations`, and `sync_state` (the watermarks and the last error), plus two for the delivery job:
+`delivery_snapshot` (one row per project, the last resolved delivery) and `pr_cache` (destination and merge
+commit of merged pull requests, keyed by provider, repository and number). Both are created on first use
+(`CREATE TABLE IF NOT EXISTS`), so an existing cache file upgrades in place. `linear_store.py` returns the
 same dict as the live fetch, so the renderer cannot tell the difference (checked on a 216-issue project:
 identical issues, links, external issues and labels).
+
+#### The delivery job
+
+`scripts/delivery_job.py` resolves, in the background of `serve`, where each ticket's pull requests have
+landed (the `linear-project-artifact` resolver, with the project's saved model from the atlas config, else
+the one-branch default). One worker thread and a queue; a project is queued **at once** on its first open,
+on **Refresh** (`refresh=1`) and on a model save, then every `--delivery-interval` seconds (default 600; 0 =
+never by itself). The result is stored in `delivery_snapshot` (one row per project: `extras_json`, `revision`
++1 per stored run, `resolved_at`, `status` pending|ready|error, `error`, `warnings_json`); `pr_cache` keeps
+the immutable facts of merged PRs (destination, merge commit), while containment in the branches is
+re-checked every run. A provider that fails at runtime (a Bitbucket 401) keeps each of its PRs' previous
+entry, marked `stale` and listed in `warnings`, only when the previous snapshot used the same model hash;
+a provider never configured leaves its PRs `UNKNOWN`. A Linear failure, a malformed config or any other
+error is stored as `status=error` with the previous result kept, and the worker moves on. If the model is
+saved during a run, that run's result is dropped and the project re-run. Tokens never reach a column or a
+message. The HTTP layer calls `Handler.delivery.open_project(slug)`, `.model_saved(slug)` and
+`.snapshot(slug)`; the routes themselves are not part of this job.
+
+Known limits of the Livraison view (all inherited from the resolver, none silent):
+
+- **25 attachments per ticket.** The Linear query reads `attachments(first: 25)`; a ticket that links more
+  pull requests than that is resolved on the first 25.
+- **Bounded tag window.** A stage with a `tag` glob looks at the latest 100 tags (Bitbucket, newest first;
+  GitHub, 100 per page and at most 30 candidates matching the glob), so a release tag older than that is
+  not seen and the stage reads as not reached.
+- **An expired Linear key shows up late.** `serve` only checks at start-up that a key exists; a key that
+  Linear rejects appears as the last error in the header and as an error banner on Livraison, with the
+  previous snapshot kept. Replace the key and rebuild (the rebuild keeps the running container's key unless
+  `LINEAR_API_KEY` is set in the shell that runs `atlas-serve.sh`).
+- **The rule sentence ignores repository overrides.** The plain-words rule under the overview describes the
+  model's stages; a per-repository override (`repos`) of `branches` or `tag` is applied by the resolver but
+  is not reflected in that sentence.
 
 A project is read in full the first time you open it (**backfill**), then kept fresh by a **differential
 pull** every `--sync-interval` seconds (default 60): the issues updated since a per-team watermark, archived
@@ -172,10 +243,13 @@ cache (`--no-db`) the **+** refuses, since nothing could keep the project.
 
 #### Updating the plugin: rebuild the container
 
-The container mounts the scripts of **one plugin version**, so after a plugin update it keeps
-serving the old code (a container left on 0.2.0 never showed the status filter). Run, after
-every update, the script that ships next to `linear_deps.py`; it replaces the container on the
-**same name and the same port (4420)** and keeps the cache, the key and the `--project` pins:
+The container mounts the `skills/` directory of **one plugin version** (read-only, so `linear-atlas/scripts` and `linear-project-artifact/scripts` sit side by side in the container), so after
+a plugin update it keeps serving the old code (a container left on 0.2.0 never showed the status filter).
+Run, after every update, the script that ships next to `linear_deps.py`; it replaces the container on the
+**same name and the same port (4420)** and keeps the cache, the keys (`LINEAR_API_KEY`, `GH_TOKEN`,
+`BB_EMAIL`, `BB_TOKEN`: the ones set in your shell, else the running container's) and the `--project` pins.
+It also mounts `~/.config/linear-atlas` (read-write, created when absent) and, when the file exists,
+`~/.config/modelo-workspace/bitbucket` (read-only). No key is ever printed or put on a command line:
 
 ```bash
 bash ~/.claude/plugins/cache/gh-agentic-workflow/agent-sessions/<version>/skills/linear-atlas/scripts/atlas-serve.sh
@@ -184,7 +258,8 @@ bash .../atlas-serve.sh --check   # exit 0 when up to date, 1 (and says why) whe
 
 `ATLAS_PORT` and `ATLAS_NAME` change the port and the name; the default is always 4420. An
 agent that updates the plugin, or that is told a feature of this page is missing, runs `--check`
-first and the rebuild when it prints `stale`.
+first and the rebuild when it prints `stale`. A container built before the Livraison view mounted
+only `scripts/`, under the name `s`; `--check` reads it as `stale` too, and the rebuild replaces it.
 
 ### How to read the picture
 
@@ -639,7 +714,7 @@ For the MCP server set `LW_BIN=D:/path/to/scripts/watchers-docker/lw.cmd` (forwa
 against a live project** (2026-11-09; JSON export, `check`, legend and richer cards
 2026-11-10):
 
-- `scripts/linear_deps.py`, `scripts/linear_serve.py`, `scripts/linear_store.py`, `scripts/linear_sync.py`, `tests/linear_deps_test.py`,
+- `scripts/linear_deps.py`, `scripts/linear_serve.py`, `scripts/linear_store.py`, `scripts/linear_sync.py`, `scripts/atlas_config.py`, `scripts/delivery_job.py`, `tests/linear_deps_test.py`,
   `tests/run-linear-deps-in-docker.sh`, four made-up fixtures, one sample SVG.
 - 51 tests in Docker. The upstream chains: direct and transitive blockers, outside
   blockers only when drawn, a cycle that ends without listing the issue itself, the

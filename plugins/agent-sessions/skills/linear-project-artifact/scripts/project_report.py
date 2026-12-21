@@ -34,6 +34,7 @@ TEMPLATE = SKILL_DIR / "templates" / "project-dashboard.html"
 sys.path.insert(0, str(LINEAR_ATLAS_SCRIPTS))  # `python -I` drops the script directory from sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import atlas_config  # noqa: E402
 import delivery  # noqa: E402
 import linear_deps  # noqa: E402  (imported after the path is set)
 
@@ -132,8 +133,19 @@ def parse_envs(items):
     return {"stages": stages}
 
 
+def atlas_delivery(args):
+    """The model the atlas config holds for this project, or None: no project URL, no `config` attribute
+    (a caller that never offered the flag), no file, or no entry for the URL's slugId. Raises ConfigError."""
+    url = getattr(args, "project_url", None)
+    if not url or not hasattr(args, "config"):
+        return None
+    slug = linear_deps.parse_project_url(url)[1]
+    return atlas_config.get_delivery(slug, atlas_config.config_path(args.config))
+
+
 def load_model(args):
-    """The delivery model, by precedence: --delivery-model FILE, --env, `delivery` in ./.linear.json, the default.
+    """The delivery model, by precedence: --delivery-model FILE, --env, the atlas config for the URL's
+    project (--config, $LINEAR_ATLAS_CONFIG or ~/.config/linear-atlas/config.json), `delivery` in ./.linear.json, the default.
 
     A file given to --delivery-model may be the model itself or a JSON object holding it under `delivery`
     (so the repository's .linear.json works as is, and so does the model read back from a published page).
@@ -143,8 +155,15 @@ def load_model(args):
         raw, where = json.loads(Path(args.delivery_model).read_text(encoding="utf-8")), args.delivery_model
     elif args.env:
         raw, where = parse_envs(args.env), "--env"
-    elif Path(".linear.json").is_file():
-        raw, where = json.loads(Path(".linear.json").read_text(encoding="utf-8")), ".linear.json"
+    else:
+        try:
+            raw = atlas_delivery(args)
+        except atlas_config.ConfigError as exc:
+            raise SystemExit("error: %s" % exc)
+        if raw is not None:
+            where = "atlas config"
+        elif Path(".linear.json").is_file():
+            raw, where = json.loads(Path(".linear.json").read_text(encoding="utf-8")), ".linear.json"
     if isinstance(raw, dict) and isinstance(raw.get("delivery"), dict):
         raw = raw["delivery"]
     elif where == ".linear.json":
@@ -236,6 +255,47 @@ def validate_narrative(narrative, all_ids, milestones=()):
     return errors
 
 
+def build_payload(export, report, extras, narrative=None):
+    """The page's data, from memory: tickets with their delivery (parents rolled up), activity, delivery model.
+
+    `narrative` is the agent's prose (validated by the caller) or None, for a page that has none (the serve page).
+    `report.generated` is filled when absent (only `collect` sets it); the caller's `report` is left untouched."""
+    report = dict(report)
+    report.setdefault("generated", datetime.date.today().isoformat())
+    nodes = {n["identifier"]: {"title": n["title"], "url": n["url"], "state_name": n.get("state_name"),
+                               "state": n.get("state"), "type": n.get("type"), "milestone": n.get("milestone"),
+                               "assignee": n.get("assignee"), "parent": n.get("parent"),
+                               "labels": filter_labels(n.get("labels"))}
+             for n in export["nodes"] if not n["external"]}
+    model = delivery.normalize_model(extras.get("model"))
+    none = {"level": "none", "partial": False, "prs": []}
+    levels = {ident: extras.get("delivery", {}).get(ident, none) for ident in nodes}
+    if extras.get("resolved"):
+        live = {i: n for i, n in nodes.items() if n.get("state") not in ("canceled", "duplicate")}   # dropped children say nothing
+        levels = dict(levels, **delivery.rollup(live, levels, model))   # a parent without PR takes its code children's lowest level
+    for ident, node in nodes.items():
+        node["delivery"] = levels[ident] if extras.get("resolved") else None
+    stamp = datetime.datetime.now().astimezone().isoformat(timespec="minutes") if narrative is not None else None  # when the prose was generated
+    return {"report": report, "narrative": narrative, "nodes": nodes, "url": export["project"].get("url") or None,
+            "narrative_at": stamp,
+            "delivery": {"resolved": bool(extras.get("resolved")), "model": model,
+                         "labels": delivery.labels_of(model), "resolved_at": extras.get("resolved_at")},
+            "activity": extras.get("activity", [])}
+
+
+def render_html(payload, model, linear_server):
+    """One self-contained HTML document: the template filled with the payload and the delivery model."""
+    blob = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+    html = TEMPLATE.read_text(encoding="utf-8")
+    if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__TITLE__", "__LINEAR_SERVER__", "__DELIVERY_MODEL__")):
+        raise SystemExit("error: template placeholders missing")
+    title = payload["report"]["project"].replace("&", "&amp;").replace("<", "&lt;")
+    model_blob = json.dumps(model, ensure_ascii=False).replace("</", "<\\/")
+    html = html.replace("__TITLE__", title).replace("__PAYLOAD__", blob).replace("__DELIVERY_MODEL__", model_blob)
+    server = json.dumps(linear_server)[1:-1].replace("</", "<\\/")      # it sits inside a <script>
+    return html.replace("__LINEAR_SERVER__", server)
+
+
 def build(args):
     out = Path(args.out)
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
@@ -246,35 +306,10 @@ def build(args):
     if errors:
         print("narrative refused:\n  " + "\n  ".join(errors), file=sys.stderr)
         return 1
-    nodes = {n["identifier"]: {"title": n["title"], "url": n["url"], "state_name": n.get("state_name"),
-                               "state": n.get("state"), "type": n.get("type"), "milestone": n.get("milestone"),
-                               "assignee": n.get("assignee"), "parent": n.get("parent"),
-                               "labels": filter_labels(n.get("labels"))}
-             for n in export["nodes"] if not n["external"]}
     extras_path = out / "extras.json"
     extras = json.loads(extras_path.read_text(encoding="utf-8")) if extras_path.exists() else {}
-    model = delivery.normalize_model(extras.get("model"))
-    none = {"level": "none", "partial": False, "prs": []}
-    levels = {ident: extras.get("delivery", {}).get(ident, none) for ident in nodes}
-    if extras.get("resolved"):
-        live = {i: n for i, n in nodes.items() if n.get("state") not in ("canceled", "duplicate")}   # dropped children say nothing
-        levels = dict(levels, **delivery.rollup(live, levels, model))   # a parent without PR takes its code children's lowest level
-    for ident, node in nodes.items():
-        node["delivery"] = levels[ident] if extras.get("resolved") else None
-    stamp = datetime.datetime.now().astimezone().isoformat(timespec="minutes")  # when the prose was generated
-    payload = {"report": report, "narrative": narrative, "nodes": nodes, "url": export["project"].get("url") or None,
-               "narrative_at": stamp,
-               "delivery": {"resolved": bool(extras.get("resolved")), "model": model,
-                            "labels": delivery.labels_of(model), "resolved_at": extras.get("resolved_at")},
-               "activity": extras.get("activity", [])}
-    blob = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
-    html = TEMPLATE.read_text(encoding="utf-8")
-    if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__TITLE__", "__LINEAR_SERVER__", "__DELIVERY_MODEL__")):
-        raise SystemExit("error: template placeholders missing")
-    title = report["project"].replace("&", "&amp;").replace("<", "&lt;")
-    model_blob = json.dumps(model, ensure_ascii=False).replace("</", "<\\/")
-    html = html.replace("__TITLE__", title).replace("__PAYLOAD__", blob).replace("__DELIVERY_MODEL__", model_blob)
-    html = html.replace("__LINEAR_SERVER__", json.dumps(args.linear_server)[1:-1])
+    payload = build_payload(export, report, extras, narrative)
+    html = render_html(payload, payload["delivery"]["model"], args.linear_server)
     write(out / "report.html", html)
     print("wrote " + str(out / "report.html"))
     return 0
@@ -290,6 +325,7 @@ def main(argv=None):
     c.add_argument("--out", default="linear-report")
     c.add_argument("--delivery-model", metavar="FILE", help="delivery model JSON (or an object with a `delivery` key, e.g. .linear.json)")
     c.add_argument("--env", action="append", metavar="LEVEL=BRANCH", help="one stage, lowest first, free name: NAME=BRANCH[,BRANCH][@TAGGLOB]; repeatable")
+    c.add_argument("--config", metavar="PATH", help="atlas config file holding the project's delivery model (default $LINEAR_ATLAS_CONFIG, else ~/.config/linear-atlas/config.json)")
     c.add_argument("--no-delivery", action="store_true", help="skip the delivery lookup (pull requests are not resolved)")
     c.add_argument("--no-bitbucket", dest="no_delivery", action="store_true", help=argparse.SUPPRESS)  # deprecated alias
     c.add_argument("--bitbucket-creds", metavar="FILE", help="KEY=VALUE file with BB_EMAIL and BB_TOKEN (default ~/.config/modelo-workspace/bitbucket); GitHub uses the `gh` login")

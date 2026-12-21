@@ -1,18 +1,53 @@
 """Offline tests of project_report.py on the milestone fixture of linear-atlas."""
 import contextlib
+import datetime
 import io
 import json
+import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
+import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 SKILL = Path(__file__).resolve().parents[1]
 FIXTURE = SKILL.parent / "linear-atlas" / "tests" / "fixtures" / "linear-deps-milestones.json"
 sys.path.insert(0, str(SKILL / "scripts"))
 
+sys.path.insert(0, str(SKILL.parent / "linear-atlas" / "scripts"))
+
+import atlas_config  # noqa: E402
 import delivery  # noqa: E402
 import project_report  # noqa: E402
+
+
+@contextlib.contextmanager
+def _chdir(path):
+    """The model also reads ./.linear.json: run in a scratch directory."""
+    before = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(before)
+
+
+@contextlib.contextmanager
+def _environ(**values):
+    saved = {k: os.environ.get(k) for k in values}
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
 NARRATIVE = {
     "status": "at_risk",
@@ -186,6 +221,84 @@ class DeliveryTest(unittest.TestCase):
             args = project_report.argparse.Namespace(delivery_model=str(f), env=None)
             self.assertEqual(project_report.load_model(args)["stages"][0]["branches"], ["trunk"])
 
+    def test_model_validation_refuses_reserved_ids_and_loose_overrides(self):
+        stage = lambda sid: {"stages": [{"id": sid, "label": "x", "branches": ["main"]}]}
+        for sid in ("done", "started", "todo", "none", "open", "merged"):
+            with self.subTest(sid), self.assertRaises(ValueError):
+                delivery.normalize_model(stage(sid))
+        for sid in (["a"], {"a": 1}, 3, None):          # unhashable or non-string ids used to raise TypeError
+            with self.subTest(repr(sid)), self.assertRaises(ValueError):
+                delivery.normalize_model(stage(sid))
+        base = {"stages": [{"id": "prod", "label": "Prod", "branches": ["main"]}]}
+        for ov in ({"id": "other"}, {"label": "x"}, {"branches": None}, {"branches": []}, {"branches": [1]},
+                   {"tag": 3}, {"tag": None}, "nope"):
+            with self.subTest(repr(ov)), self.assertRaises(ValueError):
+                delivery.normalize_model(dict(base, repos={"r": {"prod": ov}}))
+        with self.assertRaises(ValueError):
+            delivery.normalize_model(dict(base, repos={"r": "nope"}))
+        ok = delivery.normalize_model(dict(base, repos={"r": {"prod": {"branches": ["release"], "tag": "v*"}}}))
+        self.assertEqual(ok["repos"]["r"]["prod"], {"branches": ["release"], "tag": "v*"})
+
+    def test_normalize_model_is_idempotent(self):
+        once = delivery.normalize_model(dict(self.model(), repos={"r": {"prod": {"tag": "v*"}}}))
+        self.assertEqual(delivery.normalize_model(once), once)
+
+    def test_load_model_precedence_with_the_atlas_config(self):
+        url = "https://linear.app/acme/project/demo-484d7fc79130"
+        model = lambda branch: {"stages": [{"id": "live", "label": "Live", "branches": [branch]}]}
+        branch_of = lambda args: project_report.load_model(args)["stages"][0]["branches"]
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            cfg = Path(tmp) / "cfg" / "config.json"
+            atlas_config.set_delivery("484d7fc79130", model("from-atlas"), cfg)
+            Path(".linear.json").write_text(json.dumps({"delivery": model("from-linear-json")}), encoding="utf-8")
+            file_model = Path(tmp) / "m.json"
+            file_model.write_text(json.dumps(model("from-file")), encoding="utf-8")
+            ns = lambda **kw: project_report.argparse.Namespace(**dict(
+                dict(delivery_model=None, env=None, project_url=url, config=str(cfg)), **kw))
+            self.assertEqual(branch_of(ns(delivery_model=str(file_model), env=["x=env"])), ["from-file"])
+            self.assertEqual(branch_of(ns(env=["x=env"])), ["env"])
+            self.assertEqual(branch_of(ns()), ["from-atlas"])
+            # another project of the same file has no entry: falls through to ./.linear.json
+            other = ns(project_url="https://linear.app/acme/project/demo-aaaaaaaaaaaa")
+            self.assertEqual(branch_of(other), ["from-linear-json"])
+            # no URL, or no `config` attribute at all: the atlas config is skipped
+            self.assertEqual(branch_of(ns(project_url=None)), ["from-linear-json"])
+            bare = project_report.argparse.Namespace(delivery_model=None, env=None)
+            self.assertEqual(branch_of(bare), ["from-linear-json"])
+            Path(".linear.json").unlink()
+            self.assertEqual(branch_of(ns(project_url=None)), ["main"])               # the default
+
+    def test_load_model_reads_the_environment_variable_when_no_flag_is_given(self):
+        url = "https://linear.app/acme/project/demo-484d7fc79130"
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            cfg = Path(tmp) / "config.json"
+            atlas_config.set_delivery("484d7fc79130", {"stages": [{"id": "live", "label": "L", "branches": ["envvar"]}]}, cfg)
+            args = project_report.argparse.Namespace(delivery_model=None, env=None, project_url=url, config=None)
+            with _environ(**{atlas_config.ENV_VAR: str(cfg)}):
+                self.assertEqual(project_report.load_model(args)["stages"][0]["branches"], ["envvar"])
+
+    def test_a_malformed_atlas_config_is_a_clean_error_exit(self):
+        url = "https://linear.app/acme/project/demo-484d7fc79130"
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            cfg = Path(tmp) / "config.json"
+            cfg.write_text("{broken", encoding="utf-8")
+            args = project_report.argparse.Namespace(delivery_model=None, env=None, project_url=url, config=str(cfg))
+            with self.assertRaises(SystemExit) as ctx:
+                project_report.load_model(args)
+            self.assertTrue(str(ctx.exception).startswith("error:"), str(ctx.exception))
+            self.assertIn(str(cfg), str(ctx.exception))
+            self.assertEqual(cfg.read_text(encoding="utf-8"), "{broken")
+
+    def test_collect_accepts_config(self):
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            cfg = Path(tmp) / "config.json"
+            atlas_config.set_delivery("484d7fc79130", {"stages": [{"id": "live", "label": "Live", "branches": ["trunk"]}]}, cfg)
+            out = Path(tmp) / "out"
+            project_report.main(["collect", "https://linear.app/acme/project/demo-484d7fc79130", "--from-json", str(FIXTURE),
+                                 "--out", str(out), "--config", str(cfg), "--no-delivery"])
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["delivery"]["model"]["stages"][0]["id"], "live")
+
     def test_activity_is_a_cumulative_step_series(self):
         extras = {"A-1": {"created": "2026-01-01T10:00", "started": "2026-01-02T10:00", "completed": "2026-01-03T10:00"},
                   "A-2": {"created": "2026-01-02T10:00", "canceled": "2026-01-03T10:00"}}
@@ -221,6 +334,86 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(err.getvalue().count("github provider unavailable"), 1)
         self.assertTrue(c.any_available())
         self.assertFalse(clients(False, False).any_available())
+
+    def test_pr_level_reports_dest_branches_and_stages(self):
+        model = delivery.normalize_model(project_report.parse_envs(["staging=develop,main", "prod=main"]))
+        one = lambda n: delivery.pr_level(("bitbucket", "ws", "repo", n), clients(), model)
+        develop_only = one(1)                                   # merged into develop, not in main
+        self.assertEqual((develop_only["dest"], develop_only["level"]), ("develop", "staging"))
+        self.assertEqual(develop_only["branches"], {"develop": True, "main": False})
+        self.assertEqual(develop_only["stages"], {"staging": True, "prod": False})
+        in_main = one(3)                                        # contained in develop and main
+        self.assertEqual(in_main["branches"], {"develop": True, "main": True})
+        self.assertEqual((in_main["stages"], in_main["level"]), ({"staging": True, "prod": True}, "prod"))
+        merged_elsewhere = delivery.pr_level(("bitbucket", "ws", "repo", 1), clients(),
+                                             delivery.normalize_model(project_report.parse_envs(["prod=main"])))
+        self.assertEqual((merged_elsewhere["branches"], merged_elsewhere["stages"], merged_elsewhere["level"]),
+                         ({"main": False}, {"prod": False}, "merged"))
+        for n in (4, 5):                                        # open / declined: nothing was measured
+            self.assertNotIn("branches", one(n))
+            self.assertNotIn("stages", one(n))
+
+    def test_a_stage_is_answered_from_the_branch_answers_without_extra_calls(self):
+        class Counting(FakeBitbucket):
+            calls = []
+
+            def contains(self, ref, commit, branch):
+                self.calls.append((commit, branch))
+                return super().contains(ref, commit, branch)
+        model = delivery.normalize_model(project_report.parse_envs(["staging=develop,main", "prod=main"]))
+        c = delivery.Clients(factories={"bitbucket": lambda: Counting()})
+        res = delivery.pr_level(("bitbucket", "ws", "repo", 3), c, model)
+        self.assertEqual(res["level"], "prod")
+        self.assertEqual(sorted(Counting.calls), [("ccc333ccc333", "develop"), ("ccc333ccc333", "main")])   # main asked once
+
+    def test_tag_stage_keeps_its_branch_answer_when_the_tag_does_not_hold_the_commit(self):
+        model = delivery.normalize_model({"stages": [
+            {"id": "staging", "label": "S", "branches": ["develop", "main"]},
+            {"id": "prod", "label": "P", "branches": ["main"], "tag": "v*"}]})
+        no_tag = delivery.Clients(factories={"bitbucket": lambda: type("NoTag", (FakeBitbucket,), {"TAGS": {}})()})
+        res = delivery.pr_level(("bitbucket", "ws", "repo", 3), no_tag, model)
+        self.assertEqual((res["level"], res["branches"], res["stages"]),
+                         ("staging", {"develop": True, "main": True}, {"staging": True, "prod": False}))
+        tagged = delivery.pr_level(("bitbucket", "ws", "repo", 3), clients(), model)
+        self.assertEqual((tagged["level"], tagged["stages"]), ("prod", {"staging": True, "prod": True}))
+
+    def test_branches_follow_the_per_repository_override(self):
+        raw = project_report.parse_envs(["staging=staging", "prod=main"])
+        model = delivery.normalize_model(dict(raw, repos={"repo": {"prod": {"branches": ["release"]}}}))
+        res = delivery.pr_level(("bitbucket", "ws", "repo", 3), clients(), model)
+        self.assertEqual(res["branches"], {"staging": True, "release": False})
+        self.assertEqual(res["stages"], {"staging": True, "prod": False})
+
+    def test_runtime_failure_and_missing_provider_are_told_apart(self):
+        class Broken(FakeBitbucket):
+            def pull_request(self, ref, number):
+                raise delivery.ProviderUnavailable("Bitbucket answered HTTP 401")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            c = delivery.Clients(factories={"bitbucket": lambda: Broken(), "github": lambda: None})
+            res = delivery.ticket_delivery([pr(3), pr(2), gh(101)], c, self.model())
+        by_url = {p["url"]: p for p in res["prs"]}
+        self.assertEqual(by_url[pr(3)]["unavailable"], "runtime_failure")
+        self.assertEqual(by_url[gh(101)]["unavailable"], "not_configured")
+        self.assertEqual(c.failed, {"bitbucket": "Bitbucket answered HTTP 401"})
+        self.assertEqual(c.not_configured, {"github"})
+        self.assertEqual(err.getvalue().count("bitbucket provider unavailable"), 1)
+        self.assertIn("HTTP 401", err.getvalue())
+        self.assertFalse(c.any_available())
+
+    def test_other_providers_still_resolve_after_one_fails_or_is_missing(self):
+        class Broken(FakeBitbucket):
+            def pull_request(self, ref, number):
+                raise delivery.ProviderUnavailable("down")
+        with contextlib.redirect_stderr(io.StringIO()):
+            c = delivery.Clients(factories={"bitbucket": lambda: Broken(), "github": lambda: FakeGitHub()})
+            res = delivery.resolve({"A-1": [pr(3)], "A-2": [gh(102)]}, c, self.model())
+            self.assertEqual((res["A-1"]["level"], res["A-2"]["level"]), ("none", "prod"))
+            self.assertEqual((set(c.failed), c.not_configured), ({"bitbucket"}, set()))
+            c = delivery.Clients(factories={"bitbucket": lambda: FakeBitbucket(), "github": lambda: None})
+            res = delivery.resolve({"A-1": [pr(3)], "A-2": [gh(102)]}, c, self.model())
+            self.assertEqual((res["A-1"]["level"], res["A-2"]["level"]), ("prod", "none"))
+            self.assertEqual((c.failed, c.not_configured), ({}, {"github"}))
 
     def test_page_carries_prose_date_delivery_and_activity(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -331,6 +524,77 @@ class RollupTest(unittest.TestCase):
             self.assertEqual(payload["nodes"]["A-3"]["delivery"]["level"], "none")
 
 
+class FetchExtrasTest(unittest.TestCase):
+    """`fetch_extras(..., api_url=...)`: the serve daemon reads Linear through its own --api-url."""
+
+    class FakeLinear:
+        API_URL = "https://default.example/graphql"
+        QUERY_PROJECT_BY_FILTER, QUERY_PROJECT_BY_ID = "by-filter", "by-id"
+
+        def __init__(self):
+            self.urls = []
+
+        def api_key(self, workspace=None):
+            return "fake-key"
+
+        def gql(self, api, key, query, variables):
+            self.urls.append(api)
+            if query == "by-filter":
+                return {"projects": {"nodes": [{"id": "pid"}]}}
+            return {"project": {"issues": {"pageInfo": {"hasNextPage": False}, "nodes": [
+                {"identifier": "A-1", "attachments": {"nodes": [{"url": "https://github.com/o/r/pull/1"}]}}]}}}
+
+    def test_api_url_is_used_when_given_and_the_default_otherwise(self):
+        fake = self.FakeLinear()
+        out = delivery.fetch_extras(fake, "ws", "slug", api_url="http://127.0.0.1:9/graphql")
+        self.assertEqual(out["A-1"]["attachments"], ["https://github.com/o/r/pull/1"])
+        self.assertEqual(set(fake.urls), {"http://127.0.0.1:9/graphql"})
+        fake = self.FakeLinear()
+        delivery.fetch_extras(fake, "ws", "slug")
+        self.assertEqual(set(fake.urls), {self.FakeLinear.API_URL})
+
+
+class BitbucketProviderTest(unittest.TestCase):
+    """Bitbucket.get without the network: urlopen is replaced, the secret never appears in an error."""
+    TOKEN = "s3cret-token"
+
+    def provider(self):
+        return delivery.Bitbucket("me@example.com", self.TOKEN)
+
+    def fail_with(self, exc):
+        return mock.patch.object(delivery.urllib.request, "urlopen", side_effect=exc)
+
+    @staticmethod
+    def http(code):
+        return urllib.error.HTTPError("https://api.bitbucket.org/2.0/x", code, "msg", {}, None)
+
+    def test_unusable_answers_raise_provider_unavailable(self):
+        for exc in (self.http(401), self.http(403), self.http(429), self.http(500), self.http(503),
+                    urllib.error.URLError("dns down"), TimeoutError("read timed out")):
+            with self.subTest(exc=repr(exc)), self.fail_with(exc):
+                with self.assertRaises(delivery.ProviderUnavailable) as ctx:
+                    self.provider().get("/repositories/ws/repo/pullrequests/1?fields=state")
+                self.assertNotIn(self.TOKEN, str(ctx.exception))
+                self.assertNotIn("fields=", str(ctx.exception))     # the query string stays out of the message
+
+    def test_404_is_none_and_is_cached(self):
+        bb = self.provider()
+        with self.fail_with(self.http(404)) as opened:
+            self.assertIsNone(bb.get("/repositories/ws/repo/pullrequests/9"))
+            self.assertIsNone(bb.get("/repositories/ws/repo/pullrequests/9"))
+        self.assertEqual(opened.call_count, 1)
+
+    def test_a_401_is_a_runtime_failure_the_run_survives(self):
+        with self.fail_with(self.http(401)), contextlib.redirect_stderr(io.StringIO()):
+            c = delivery.Clients(factories={"bitbucket": self.provider, "github": lambda: FakeGitHub()})
+            res = delivery.resolve({"A-1": [pr(3)], "A-2": [gh(102)]}, c,
+                                   delivery.normalize_model(project_report.parse_envs(["staging=staging", "prod=main"])))
+        self.assertEqual(res["A-1"]["prs"][0]["unavailable"], "runtime_failure")
+        self.assertEqual(res["A-2"]["level"], "prod")
+        self.assertIn("HTTP 401", c.failed["bitbucket"])
+        self.assertEqual(c.not_configured, set())
+
+
 class GitHubProviderTest(unittest.TestCase):
     def provider(self, answers, calls=None):
         def runner(argv):
@@ -377,6 +641,236 @@ class GitHubProviderTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             res = delivery.pr_level(("github", "o", "r", 1), c, delivery.default_model())
         self.assertEqual((res["level"], res["note"]), (None, "provider unavailable"))
+
+
+class StubGitHub:
+    """A local HTTP server standing in for api.github.com: `routes` {path: (status, body, headers)}; it records
+    every request as (path, headers). A route body of None means "sleep 1.5 s, then answer" (timeout tests)."""
+
+    def __init__(self, routes):
+        self.routes, self.seen = routes, []
+        stub = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                stub.seen.append((self.path, dict(self.headers)))
+                status, body, headers = stub.routes.get(self.path, (404, {"message": "Not Found"}, {}))
+                try:
+                    if body is None:
+                        time.sleep(1.5)
+                        status, body = 200, {}
+                    raw = json.dumps(body).encode()
+                    self.send_response(status)
+                    for k, v in headers.items():
+                        self.send_header(k, v)
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                except OSError:
+                    pass                                    # the client gave up (timeout test)
+
+            def log_message(self, *args):
+                pass
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
+
+    def __enter__(self):
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class GitHubApiRunnerTest(unittest.TestCase):
+    """The urllib runner of the GitHub provider (no `gh` in the serve container), against a local stub server."""
+    TOKEN = "ghp_faketoken1234567890"
+
+    def runner(self, stub, timeout=60):
+        return delivery.github_api_runner(self.TOKEN, api=stub.url, timeout=timeout)
+
+    def test_200_returns_the_body_and_sends_the_bearer_token(self):
+        with StubGitHub({"/repos/o/r/pulls/7": (200, {"state": "open"}, {})}) as stub:
+            code, out, err = self.runner(stub)(["gh", "api", "repos/o/r/pulls/7"])
+        self.assertEqual((code, json.loads(out), err), (0, {"state": "open"}, ""))
+        path, headers = stub.seen[0]
+        self.assertEqual(headers["Authorization"], "Bearer " + self.TOKEN)
+        self.assertIn("github", headers["Accept"])
+
+    def test_404_is_a_not_found_answer_not_an_outage(self):
+        with StubGitHub({}) as stub:
+            code, out, err = self.runner(stub)(["gh", "api", "repos/o/r/pulls/404"])
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("404", err)
+        self.assertNotIn(self.TOKEN, err)
+
+    def test_unusable_answers_raise_provider_unavailable_without_the_token(self):
+        routes = {"/repos/o/r/pulls/%d?per_page=100" % code: (code, {"message": "no"}, {}) for code in (401, 403, 429, 500, 503)}
+        err = io.StringIO()
+        with StubGitHub(routes) as stub, contextlib.redirect_stderr(err):
+            run = self.runner(stub)
+            for code in (401, 403, 429, 500, 503):
+                with self.subTest(code=code):
+                    with self.assertRaises(delivery.ProviderUnavailable) as ctx:
+                        run(["gh", "api", "repos/o/r/pulls/%d?per_page=100" % code])
+                    text = str(ctx.exception)
+                    self.assertIn("HTTP %d" % code, text)
+                    self.assertIn("repos/o/r/pulls/%d" % code, text)
+                    self.assertNotIn("per_page", text)          # the query string stays out
+                    self.assertNotIn(self.TOKEN, text)
+                    self.assertNotIn(self.TOKEN, repr(ctx.exception.__context__))
+        self.assertNotIn(self.TOKEN, err.getvalue())
+
+    def test_timeout_and_unreachable_server_raise_provider_unavailable(self):
+        with StubGitHub({"/slow": (200, None, {})}) as stub:
+            with self.assertRaises(delivery.ProviderUnavailable) as ctx:
+                self.runner(stub, timeout=0.3)(["gh", "api", "slow"])
+            self.assertNotIn(self.TOKEN, str(ctx.exception))
+        with self.assertRaises(delivery.ProviderUnavailable) as ctx:   # the stub is shut down: connection refused
+            self.runner(stub)(["gh", "api", "repos/o/r/pulls/1"])
+        self.assertNotIn(self.TOKEN, str(ctx.exception))
+
+    def test_the_token_is_never_sent_to_another_host_on_redirect(self):
+        with StubGitHub({}) as elsewhere:
+            routes = {"/repos/old/r/pulls/1": (301, {}, {"Location": elsewhere.url + "/leak"}),
+                      "/repos/o/r/pulls/2": (301, {}, {"Location": "/repos/o/r/pulls/3"}),
+                      "/repos/o/r/pulls/3": (200, {"state": "open"}, {})}
+            with StubGitHub(routes) as stub:
+                run = self.runner(stub)
+                with self.assertRaises(delivery.ProviderUnavailable):      # cross-host: refused, nothing sent
+                    run(["gh", "api", "repos/old/r/pulls/1"])
+                self.assertEqual(elsewhere.seen, [])
+                code, out, _ = run(["gh", "api", "repos/o/r/pulls/2"])      # same host: followed
+                self.assertEqual((code, json.loads(out)["state"]), (0, "open"))
+
+    def test_the_provider_resolves_a_pull_request_through_the_runner(self):
+        sha = "abc123def456abc123def456"
+        routes = {"/repos/o/r/pulls/5": (200, {"state": "closed", "merged": True, "base": {"ref": "develop"},
+                                              "merge_commit_sha": sha}, {}),
+                  "/repos/o/r/compare/%s...develop" % sha: (200, {"status": "identical"}, {}),
+                  "/repos/o/r/compare/%s...main" % sha: (200, {"status": "diverged"}, {})}
+        model = delivery.normalize_model(project_report.parse_envs(["staging=develop,main"]))
+        with StubGitHub(routes) as stub:
+            c = delivery.Clients(factories={"github": lambda: delivery.GitHub(runner=self.runner(stub))})
+            res = delivery.pr_level(("github", "o", "r", 5), c, model)
+        self.assertEqual((res["level"], res["dest"], res["branches"], res["stages"]),
+                         ("staging", "develop", {"develop": True, "main": False}, {"staging": True}))
+
+    def test_a_401_is_recorded_as_a_runtime_failure_without_leaking_the_token(self):
+        err = io.StringIO()
+        with StubGitHub({"/repos/acme/app/pulls/5": (401,{"message": "Bad credentials"}, {})}) as stub, \
+                contextlib.redirect_stderr(err):
+            c = delivery.Clients(factories={"github": lambda: delivery.GitHub(runner=self.runner(stub)),
+                                            "bitbucket": lambda: FakeBitbucket()})
+            res = delivery.resolve({"A-1": [gh(5)], "A-2": [pr(3)]}, c, delivery.default_model())
+        self.assertEqual(res["A-1"]["prs"][0]["unavailable"], "runtime_failure")
+        self.assertEqual(res["A-2"]["level"], "main")               # the other provider still resolves
+        self.assertEqual((set(c.failed), c.not_configured), ({"github"}, set()))
+        self.assertNotIn(self.TOKEN, err.getvalue())
+        self.assertNotIn(self.TOKEN, json.dumps(res) + str(c.failed))
+
+    def test_from_environment_picks_gh_then_the_token_then_nothing(self):
+        def provider(which, env):
+            with mock.patch.object(delivery.shutil, "which", return_value=which), \
+                    mock.patch.dict(os.environ, env, clear=True):
+                return delivery.GitHub.from_environment()
+        self.assertIs(provider("/usr/bin/gh", {"GH_TOKEN": self.TOKEN}).runner, delivery.run_gh)   # gh wins, unchanged
+        self.assertIs(provider("/usr/bin/gh", {}).runner, delivery.run_gh)
+        via_token = provider(None, {"GH_TOKEN": self.TOKEN})
+        self.assertIsNot(via_token.runner, delivery.run_gh)
+        self.assertIsNone(provider(None, {}))
+        self.assertIsNone(provider(None, {"GH_TOKEN": ""}))
+        self.assertNotIn(self.TOKEN, repr(via_token))
+
+
+class PayloadRenderTest(unittest.TestCase):
+    """build_payload / render_html: the page can be produced from memory, with or without a narrative."""
+
+    @classmethod
+    def setUpClass(cls):
+        data = project_report.linear_deps.load_json(str(FIXTURE))
+        cls.export = project_report.linear_deps.build_export(data, "", None)
+        cls.report = project_report.compute(cls.export)
+
+    def report_without_date(self):
+        return {k: v for k, v in self.report.items() if k != "generated"}
+
+    @staticmethod
+    def payload_of(html):
+        return json.loads(html.split('id="payload">')[1].split("</script>")[0].replace("<\\/", "</"))
+
+    def merged_pr(self):
+        return {"repo": "acme/calendar", "id": 186, "url": "https://github.com/acme/calendar/pull/186", "state": "MERGED",
+                "dest": "develop", "level": "staging", "commit": "abc123abc123",
+                "branches": {"develop": True, "main": True, "release": False}, "stages": {"staging": True}}
+
+    def test_payload_without_narrative(self):
+        payload = project_report.build_payload(self.export, self.report_without_date(), {})
+        self.assertIsNone(payload["narrative"])
+        self.assertIsNone(payload["narrative_at"])
+        self.assertEqual(payload["report"]["generated"], datetime.date.today().isoformat())   # collect sets it; serve does not
+        self.assertEqual(set(payload["nodes"]), {n["identifier"] for n in self.export["nodes"] if not n["external"]})
+        self.assertFalse(payload["delivery"]["resolved"])
+        self.assertEqual(payload["delivery"]["labels"]["merged"], "Mergé, aucune étape atteinte")
+
+    def test_payload_keeps_a_given_date_and_does_not_mutate_the_report(self):
+        report = dict(self.report, generated="2026-01-02")
+        payload = project_report.build_payload(self.export, report, {})
+        self.assertEqual(payload["report"]["generated"], "2026-01-02")
+        bare = self.report_without_date()
+        project_report.build_payload(self.export, bare, {})
+        self.assertNotIn("generated", bare)
+
+    def test_payload_with_narrative_stamps_it(self):
+        payload = project_report.build_payload(self.export, self.report, {}, NARRATIVE)
+        self.assertEqual(payload["narrative"], NARRATIVE)
+        self.assertTrue(payload["narrative_at"])
+
+    def test_payload_rolls_up_over_live_nodes_only(self):
+        node = lambda ident, typ, parent, state="completed": {
+            "identifier": ident, "title": ident, "url": "u", "external": False, "state": state, "type": typ,
+            "parent": parent, "milestone": None, "blocked_by": [], "blocks": []}
+        export = {"project": {"name": "p", "milestones": []}, "cycles": [], "no_dependency": [], "nodes": [
+            node("A-1", "Feature", None), node("A-2", "Technical task", "A-1"),
+            node("A-3", "Technical task", "A-1", "canceled")]}
+        extras = {"resolved": True, "model": {"stages": [{"id": "main", "label": "Main", "branches": ["main"]}]},
+                  "delivery": {"A-2": {"level": "main", "partial": False, "prs": [self.merged_pr()]}}}
+        payload = project_report.build_payload(export, project_report.compute(export), extras)
+        feature = payload["nodes"]["A-1"]["delivery"]
+        self.assertEqual((feature["level"], feature["via"], feature["children"]), ("main", "children", ["A-2"]))   # A-3 is dropped
+
+    def test_render_html_fills_every_placeholder_and_round_trips_the_payload(self):
+        extras = {"resolved": True, "delivery": {"MS-1": {"level": "merged", "partial": False, "prs": [self.merged_pr()]}}}
+        payload = project_report.build_payload(self.export, self.report, extras)
+        html = project_report.render_html(payload, payload["delivery"]["model"], "Linear </script>")
+        for placeholder in ("__PAYLOAD__", "__TITLE__", "__LINEAR_SERVER__", "__DELIVERY_MODEL__"):
+            self.assertNotIn(placeholder, html)
+        self.assertTrue(html.startswith("<!doctype html>"))
+        back = self.payload_of(html)
+        self.assertIsNone(back["narrative"])
+        pr = back["nodes"]["MS-1"]["delivery"]["prs"][0]
+        self.assertEqual((pr["dest"], pr["branches"]), ("develop", {"develop": True, "main": True, "release": False}))
+        self.assertNotIn("Linear </script>", html)                       # the connector name cannot close the script tag
+
+    def test_template_guards_every_narrative_read_and_shows_the_branches(self):
+        html = project_report.TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("if (N) renderCompteRendu();", html)
+        self.assertIn("compte-rendu", html)
+        self.assertIn("(N && N.milestones)", html)
+        self.assertIn("p.branches", html)                                 # the delivery cell lists the branches set to true
+        self.assertNotIn("hors branches de déploiement", html)
+
+    def test_default_merged_label(self):
+        self.assertEqual(delivery.labels_of(delivery.default_model())["merged"], "Mergé, aucune étape atteinte")
+
+    def test_build_command_still_requires_a_narrative(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(out)])
+            with self.assertRaises(FileNotFoundError):
+                project_report.main(["build", "--out", str(out)])
 
 
 if __name__ == "__main__":
