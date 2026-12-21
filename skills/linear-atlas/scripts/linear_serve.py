@@ -21,6 +21,8 @@ import linear_deps as ld
 # (project_report.py does the same the other way round).
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "linear-project-artifact", "scripts"))
 import atlas_config  # noqa: E402
+import delivery  # noqa: E402
+import project_report  # noqa: E402
 
 CACHE_TTL = 60  # seconds a fetched project is reused before the next request refetches it
 
@@ -41,6 +43,10 @@ DEFAULT_DB = os.path.join(os.path.expanduser("~"), ".cache", "linear-atlas", "li
 INACTIVE_PROJECT_STATES = ("completed", "canceled")
 PINNED = []  # slugIds given with --project: listed even when the key's user is neither member nor lead
 PIN_STORE = None  # the Store holding the projects added from the page (the "+" button); None with --no-db
+SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # a project's slugId: it ends up as a key of the config file
+MAX_MODEL_BYTES = 64 * 1024
+MAX_DRAIN_BYTES = 1024 * 1024  # an oversized body is read (and dropped) up to here, so the 413 reaches the client
+NO_DELIVERY = "vue Livraison indisponible sans cache"
 
 
 def linear_creds_normalize(value):
@@ -194,6 +200,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     workspace = None
     allowed_hosts = ()
     sync_info = None   # slug -> {"synced_at", "last_full_at", "error"}; set when the cache is on
+    config_path = None  # the atlas config file (None: atlas_config's own default); set by serve_main
     delivery = None    # the delivery_job.DeliveryJobs of this serve (open_project / model_saved / snapshot); None with --no-db
 
     def log_message(self, fmt, *args):
@@ -211,6 +218,108 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def fail(self, code, message):
         self.send(code, json.dumps({"error": message}), "application/json")
+
+    def read_body(self, cap):
+        """(bytes, None), or (None, (status, message)) for a bad Content-Length or a body over `cap`."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return None, (400, "invalid Content-Length")
+        if length < 0:
+            return None, (400, "invalid Content-Length")
+        if length > cap:
+            left = min(length, MAX_DRAIN_BYTES)
+            while left > 0:
+                chunk = self.rfile.read(min(left, 65536))
+                if not chunk:
+                    break
+                left -= len(chunk)
+            self.close_connection = True
+            return None, (413, "body over %d KiB" % (cap // 1024))
+        return self.rfile.read(length), None
+
+    def guarded(self):
+        """Host and Origin checks of the writes (DNS rebinding, foreign pages); None when fine, else (status, message)."""
+        host = (self.headers.get("Host") or "").lower()
+        origin = self.headers.get("Origin")
+        if host not in self.allowed_hosts or (origin and urllib.parse.urlsplit(origin).netloc.lower() != host):
+            return 403, "unexpected Host or Origin header"
+        return None
+
+    def do_PUT(self):
+        refusal = self.guarded()
+        if refusal:
+            return self.fail(*refusal)
+        url = urllib.parse.urlsplit(self.path)
+        if url.path != "/api/delivery-model":
+            return self.fail(404, "not found")
+        if self.delivery is None:
+            return self.fail(503, NO_DELIVERY)
+        slug = (urllib.parse.parse_qs(url.query).get("project") or [""])[0]
+        if not SLUG_RE.match(slug):
+            return self.fail(400, "missing or invalid ?project=<slugId>")
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
+            return self.fail(415, "expected application/json")
+        raw, problem = self.read_body(MAX_MODEL_BYTES)
+        if problem:
+            return self.fail(*problem)
+        try:
+            body = json.loads(raw or b"null")
+        except ValueError:
+            return self.fail(400, "the body is not valid JSON")
+        if isinstance(body, dict) and "model" in body and "stages" not in body:
+            body = body["model"]                      # the shape GET answers with is accepted back
+        if not isinstance(body, dict):
+            return self.fail(400, "the delivery model must be a JSON object")
+        try:
+            clean = delivery.normalize_model(body)
+        except ValueError as exc:
+            return self.fail(400, str(exc))
+        try:
+            clean = atlas_config.set_delivery(slug, clean, path=self.config_path)
+            self.delivery.model_saved(slug)           # `pending` and queued BEFORE we answer: the next poll sees it
+        except atlas_config.ConfigError as exc:
+            return self.fail(500, str(exc))
+        except Exception as exc:  # a storage error must answer, not drop the connection
+            return self.fail(500, "could not save the delivery model: %s" % exc)
+        self.send(200, json.dumps({"model": clean, "source": "config"}), "application/json")
+
+    def delivery_route(self, path, params):
+        """GET /api/delivery-model, /api/delivery and /report. Errors answer JSON (SystemExit: see do_GET)."""
+        if self.delivery is None:
+            return self.fail(503, NO_DELIVERY)
+        slug = (params.get("project") or [""])[0]
+        if not SLUG_RE.match(slug):
+            return self.fail(400, "missing or invalid ?project=<slugId>")
+        try:
+            if path == "/api/delivery-model":
+                model = atlas_config.get_delivery(slug, self.config_path)
+                body = {"model": model or delivery.default_model(), "source": "config" if model else "default"}
+                return self.send(200, json.dumps(body), "application/json")
+            if path == "/api/delivery":
+                snap = self.delivery.snapshot(slug)
+                keys = ("status", "revision", "resolved_at", "error", "warnings")
+                return self.send(200, json.dumps({k: snap[k] for k in keys}), "application/json")
+            return self.report(slug, (params.get("refresh") or [""])[0] == "1")
+        except atlas_config.ConfigError as exc:
+            return self.fail(500, str(exc))
+        except Exception as exc:  # not SystemExit: that is Linear trouble, a 502 in do_GET
+            return self.fail(500, "delivery route failed: %s" % exc)
+
+    def report(self, slug, refresh):
+        """The project page with its delivery, from the stored snapshot (never resolved here)."""
+        data = self.cache.get(slug, refresh=refresh)      # backfills a project never opened in the graph view
+        row = self.delivery.store.project_row(slug)
+        if row is None:
+            return self.fail(404, "project %s is not in the cache" % slug)
+        self.delivery.open_project(slug)                  # the first /report queues a run at once, then the interval
+        snap = self.delivery.snapshot(slug)
+        if snap["extras"] is None or snap["status"] == "pending":
+            return self.send(200, status_page(snap, row["name"]), "text/html; charset=utf-8")
+        export = ld.build_export(data, row["url"], self.workspace)
+        payload = project_report.build_payload(export, project_report.compute(export), snap["extras"])
+        return self.send(200, project_report.render_html(payload, snap["extras"]["model"], "Linear"),
+                         "text/html; charset=utf-8")
 
     def do_POST(self):
         host = (self.headers.get("Host") or "").lower()
@@ -246,6 +355,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200, PAGE, "text/html; charset=utf-8")
             if url.path == "/api/projects":
                 return self.send(200, json.dumps(list_my_projects(self.cache.api_url)), "application/json")
+            if url.path in ("/api/delivery-model", "/api/delivery", "/report"):
+                return self.delivery_route(url.path, params)
             slug = one("project")
             if url.path in ("/api/facets", "/graph.svg"):
                 if not slug:
@@ -264,6 +375,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except SystemExit as exc:  # fetch_live and gql report API trouble this way
             return self.fail(502, str(exc))
         self.fail(404, "not found")
+
+
+def status_page(snap, name):
+    """A small page for a project whose delivery has no result to show yet: running (it reloads itself) or failed."""
+    esc = lambda text: str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
+    if snap["status"] == "error" and snap["extras"] is None:
+        head, line, refresh = "Livraison indisponible", "La résolution a échoué : %s" % esc(snap["error"]), ""
+    else:
+        head, line = "Livraison", "Livraison : résolution en cours…"
+        refresh = '<meta http-equiv="refresh" content="3">'
+    return ('<!doctype html><html lang="fr"><head><meta charset="utf-8">%s<title>%s</title></head>'
+            '<body style="font:14px system-ui,sans-serif;margin:2em"><h1>%s</h1><p>%s</p></body></html>'
+            % (refresh, esc(head), esc(name), line))
 
 
 def serve_main(argv):

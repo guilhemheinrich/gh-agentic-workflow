@@ -166,8 +166,11 @@ class SchedulingTest(JobCase):
         self.jobs.refresh(SLUG)
         self.jobs.drain()
         self.jobs.model_saved(SLUG)
+        self.assertEqual(self.jobs.snapshot(SLUG)["status"], "pending")        # at once, before the run answers it
+        self.assertEqual(self.jobs.snapshot(SLUG)["revision"], 2)               # the previous result is kept meanwhile
         self.jobs.drain()
-        self.assertEqual((self.fetches, self.jobs.snapshot(SLUG)["revision"]), (3, 3))
+        self.assertEqual((self.fetches, self.jobs.snapshot(SLUG)["revision"], self.jobs.snapshot(SLUG)["status"]),
+                         (3, 3, "ready"))
 
     def test_a_project_queued_twice_runs_once(self):
         self.jobs.enqueue(SLUG)
