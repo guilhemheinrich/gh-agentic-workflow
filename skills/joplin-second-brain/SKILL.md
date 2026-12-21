@@ -80,6 +80,20 @@ Both modes read the same config note and obey the same hard rules below.
 9. **Never delete**: archive (move to `90 Archive`) or complete. `delete_note` only on the human's explicit request.
 10. **Primitives are verified before they are trusted.** The queries marked "to verify" in the references are
    hypotheses until the bootstrap checks below pass and are recorded in the config (`verified:`).
+11. **Date every write, in the note body, in a `## Journal` section.** Joplin's `updated_time` is rewritten by every
+   edit and every sync, so it cannot say when the agent last worked on a note, and the human wants a trace that
+   survives across devices and outside sync. After each create or change (body, title, tags, notebook, completion),
+   write one line `- YYYY-MM-DD · <what changed, one short phrase>` with `update_note` `append`, as the last write of
+   that operation. Details:
+   - `create_note`: the body ends with `## Journal` and `- YYYY-MM-DD · créé`.
+   - `## Journal` is always the last section (a `Source :` line goes above it). A note without one (a migrated copy,
+     a note the human wrote) gets `## Journal` appended at its first agent write, with `- YYYY-MM-DD · première
+     modification par l'agent`. No backfill of earlier history.
+   - The date is today's local date, read from the session context or `date +%F`. Never guess it, never copy an
+     earlier line's date.
+   - One line per change, not per tool call: three tag edits in one request are one line.
+   - Bulk work (ingestion, migration) writes one line per note, for example `· copié depuis [titre](:/id)`.
+   - The human's own edits are not stamped (the agent cannot see them); `updated_time` still covers those on the device.
 
 ## Bootstrap (first run, about 10 minutes, in a throwaway notebook `_scratch`)
 
@@ -92,6 +106,9 @@ Run and record each result in the config note under `verified:` (true / false + 
 5. `-tag:type/*` (negative wildcard) works.
 6. A `(:/id)` link survives moving the target note to another notebook.
 7. Completed to-dos are hidden or shown in the app (so ticket lists stay readable).
+8. A Journal date line is searchable: after stamping a `_scratch` note `- 2026-12-08 · test`, one of
+   `body:2026-12-08`, `body:20261208`, `2026-12-08` finds it. If none does, "what did I touch on day X" is answered by
+   reading the Journal of candidate notes (`updated:` narrows them), not by search.
 
 If a check fails, use the fallback written next to the query in the references; do not improvise a new mechanism.
 

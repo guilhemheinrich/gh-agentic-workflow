@@ -13,7 +13,7 @@ Same vocabulary as the `linear-semantics` skill, minus Linear's tooling (no grap
 | Bug fixed by Technical tasks as sub-issues | `Parent:` link | |
 | blocks / blocked-by, relates, duplicates | `Bloqué par`, `Relatif à` kept; `blocks` derived by search; `duplicates` = canceled + `Doublon de` link | SVG graph, `lw` watcher |
 | Assignee, cycles, points | dropped (single user) | |
-| Comments, activity | `## Journal` section, one dated line per state change, written last with `append` | threads, diffs |
+| Comments, activity | `## Journal` section, one dated line per change (state, tags, links, edits; SKILL.md rule 11), written last with `append` | threads, diffs |
 | Sync with Linear / G-Team | out of scope v1 | |
 
 ## Where each concept lives
@@ -80,7 +80,7 @@ Objectif : <one sentence>
 - ...
 
 ## Journal
-- 2026-12-08 created
+- 2026-12-08 · créé
 ````
 
 **Milestone** (tag `pm/milestone`):
@@ -121,7 +121,7 @@ due_wish:                # optional; also tag sys/needs-due
 - Relatif à :
 
 ## Journal
-- 2026-12-08 created (backlog)
+- 2026-12-08 · créé (backlog)
 ````
 
 Made-up example. To-do `JB-12 · Parse the fenced yaml block of the config note`, tags `pm/type/task`,

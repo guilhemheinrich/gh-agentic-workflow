@@ -84,7 +84,12 @@ reviewed: 2026-12-08
 ## Détails
 ## Liens
 - Voir aussi : [Docker compose ports](:/<id>)
+
+## Journal
+- 2026-12-08 · créé
 ````
+
+Every agent write adds one dated `## Journal` line (SKILL.md, hard rule 11).
 
 Tags: `type/how-to`, `status/evergreen`, `tech/docker`. Made-up example: "Rebase interactif sans perdre un commit",
 in `30 Ressources/Informatique/git`, `summary: git reflog + reset --hard ORIG_HEAD recovers a botched rebase`,
@@ -101,6 +106,9 @@ due_wish: 2026-12-15
 ```
 - [ ] Fill in the form
 - [ ] Scan the proof
+
+## Journal
+- 2026-12-08 · créé
 ````
 
 Tag `sys/needs-due` until the human sets the date. Made-up example: "Renvoyer l'attestation URSSAF" in
@@ -115,6 +123,7 @@ Tag `sys/needs-due` until the human sets the date. Made-up example: "Renvoyer l'
 | Dates still to enter | `tag:sys/needs-due iscompleted:0` | must be emptied each session |
 | Inbox to sort | `notebook:"00 Inbox"` | |
 | What changed this week | `updated:day-7` | saturated at 100: split by notebook |
+| What the agent touched on a day | `<YYYY-MM-DD>` then read the Journal | check 8; the Journal is the cross-device trace, `updated:` is not |
 | Knowledge notes with no type | `notebook:"30 Ressources" -tag:type/*` | check 5 |
 | Notes referencing note `<id>` | `<id>`, then `/"<id>"` | check 1 |
 
