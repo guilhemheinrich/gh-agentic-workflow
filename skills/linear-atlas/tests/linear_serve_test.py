@@ -530,6 +530,66 @@ class ServerTest(unittest.TestCase):
         _, _, body = self.get("/")
         self.assertLess(body.index("removeAttribute('srcdoc')"), body.index("$('view').src ="))
 
+    def page(self):
+        status, _, body = self.get("/")
+        self.assertEqual(status, 200)
+        return body
+
+    def test_page_has_the_graph_livraison_switch_next_to_the_project_picker(self):
+        body = self.page()
+        picker, graph, deliv = (body.index(x) for x in ('id="project"', 'id="v-graph"', 'id="v-deliv"'))
+        self.assertLess(picker, graph)
+        self.assertLess(graph, deliv)
+        self.assertLess(deliv, body.index("<main>"))                       # in the header, not in the view
+        self.assertIn("Graphe", body)
+        self.assertIn("Livraison", body)
+        self.assertIn("aria-pressed", body)
+
+    def test_livraison_view_is_an_iframe_on_report_following_the_picker(self):
+        body = self.page()
+        self.assertIn('id="report"', body)
+        self.assertIn("'/report?project=' + encodeURIComponent(slug)", body)
+        self.assertIn("refresh=1", body)
+        # a project change while Livraison is shown reloads the report, not the graph
+        self.assertIn("if (view.mode === 'deliv')", body)
+
+    def test_livraison_polls_the_status_every_five_seconds_and_reloads_on_a_new_revision(self):
+        body = self.page()
+        self.assertIn("/api/delivery?project=", body)
+        self.assertIn("setInterval(pollDelivery, 5000)", body)
+        self.assertIn("clearInterval(view.timer)", body)                  # polling stops with the view
+        self.assertIn("snap.revision !== view.rev", body)
+
+    def test_banner_sits_outside_the_iframes_and_shows_pending_error_and_warnings(self):
+        body = self.page()
+        banner = body.index('id="banner"')
+        self.assertLess(banner, body.index("<main>"))
+        for needle in ("résolution en cours", "snap.status === 'pending'", "snap.status === 'error'", "snap.warnings", "textContent"):
+            self.assertIn(needle, body)
+        self.assertNotIn("banner').innerHTML", body)                      # server text never goes through innerHTML
+
+    def test_editor_fields_and_endpoints(self):
+        body = self.page()
+        self.assertIn("Modèle de livraison", body)
+        for ident in ('id="modelbtn"', 'id="editor"', 'id="e-stages"', 'id="e-addstage"', 'id="e-code"', 'id="e-untyped"',
+                      'id="e-repos"', 'id="e-default"', 'id="e-save"', 'id="e-err"', 'id="e-close"'):
+            self.assertIn(ident, body)
+        for field in ("'id', st.id", "'label', st.label", "'branches', (st.branches || []).join(', ')", "'tag', st.tag || ''"):
+            self.assertIn("field(", body)
+            self.assertIn(field, body)                                    # stage rows: id, label, branches (comma separated), tag
+        self.assertIn("/api/delivery-model?project=", body)
+        self.assertIn("method: 'PUT'", body)
+        self.assertIn("par défaut", body)
+        self.assertIn("MAX_STAGES = 4", body)
+
+    def test_editor_sends_repos_back_untouched_and_locks_referenced_stage_ids(self):
+        body = self.page()
+        self.assertIn("structuredClone(ed.model)", body)                   # every field the editor does not show is sent back
+        self.assertIn("repoStageIds", body)
+        self.assertIn(".disabled = locked", body)
+        self.assertIn("référencée par un remplacement par dépôt", body)    # the tooltip saying why
+        self.assertIn("e-err').textContent = e.message", body)             # the server's error text is shown as is
+
     def test_foreign_host_header_is_refused(self):
         self.assertEqual(self.get("/", host="evil.example")[0], 403)
 
