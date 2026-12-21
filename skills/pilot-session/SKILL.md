@@ -359,6 +359,12 @@ covers what the hook misses, and the hook covers what the pilot forgets.
   branch; at the next wake-up the pilot checks the worktree is clean and
   archives the child, although its title still says "To ship".
 
+### Status report on demand
+
+The on-demand child status report, with automatic closing of the finished
+children, is the slash command `/summary` (`commands/summary.md`).
+Run it when the human asks where the children are; it applies the test above.
+
 ## 7. Anti-patterns
 
 - **Reporting a pseudo-block** without having looked for a way around it.
@@ -421,6 +427,9 @@ Docker command). Disable with `PILOT_REMINDER=0`.
 
 ## References
 
+- `commands/summary.md` (the `/summary` command, outside this skill) —
+  collect steps, verdict vocabulary and output table of the on-demand child
+  status report.
 - `references/harness-claude-desktop.md` — how Claude Desktop starts, wakes
   and bounds side sessions, and what the pilot does about it.
 - `references/worked-example-linear.md` — one instantiation: a roadmap

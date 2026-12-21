@@ -479,14 +479,14 @@ test('an MCP server whose script the plugin does not ship fails the build', () =
   assert.match(r.errors[0], /does not ship/);
 });
 
-test('real repo: the lw and prw MCP servers ship in agent-sessions with scripts that exist', () => {
+test('real repo: the forge, lw and prw MCP servers ship in agent-sessions with scripts that exist', () => {
   const out = tmp();
   const r = buildPlugins({ root: repo, config: realConfig, out, write: true });
   assert.deepEqual(r.errors, []);
   const mcp = JSON.parse(fs.readFileSync(path.join(out, 'plugins/agent-sessions/.mcp.json'), 'utf8'));
-  assert.deepEqual(Object.keys(mcp.mcpServers).sort(), ['lw', 'prw']);
+  assert.deepEqual(Object.keys(mcp.mcpServers).sort(), ['forge', 'lw', 'prw']);
   for (const srv of Object.values(mcp.mcpServers)) {
-    const script = srv.args[0].replace('${CLAUDE_PLUGIN_ROOT}/', '');
+    const script = srv.args.find((a) => a.startsWith('${CLAUDE_PLUGIN_ROOT}/')).replace('${CLAUDE_PLUGIN_ROOT}/', '');
     assert.ok(fs.existsSync(path.join(out, 'plugins/agent-sessions', script)), script);
   }
 });

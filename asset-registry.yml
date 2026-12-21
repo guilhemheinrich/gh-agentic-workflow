@@ -437,6 +437,28 @@ assets:
     description: Run the full Specify → Plan → Tasks pipeline in one shot, pausing if any step requires user input.
     category: workflows-and-processes
     plugin: speckit
+  - path: commands/summary.md
+    type: command
+    tags:
+      - workflow
+      - process
+    description: >-
+      Pilot-session status report. `/summary` reports where every child session stands: it verifies each child's claims
+      (PR state, worktree, tracker), closes the finished ones in the same turn, and answers with a fixed verdict table.
+    category: devx-and-agentic
+    plugin: agent-sessions
+  - path: commands/linear-verify.md
+    type: command
+    tags:
+      - linear
+      - process
+      - workflow
+    description: >-
+      Check a Linear project, or the neighbourhood of one ticket (`TT-123 --depth N`), against the semantic model of the
+      linear-semantics skill and report the inconsistencies (a Done ticket blocked by an open one, a Done parent with open
+      sub-issues...). With no argument, a pilot session checks the project it is subscribed to.
+    category: workflows-and-processes
+    plugin: agent-sessions
   - path: hooks/conversation-focus-prompt.sh
     type: hook
     tags:
@@ -1217,6 +1239,26 @@ assets:
       logins that fail after a user was created through the API.
     category: domain-specific
     plugin: modelo-internal
+  - path: skills/keep-your-perimeter/
+    type: skill
+    tags:
+      - llm
+      - mcp
+      - process
+      - workflow
+    description: >-
+      Guilhem's perimeter watch: twice a day on weekdays, reads what was said in Notion (his meetings, the team's Daily
+      Tiger and Hebdo pages, the "Point Ju" notes) and tells him, in a few French lines, (1) when he is drifting outside
+      his perimeter (someone else's brick, a grey-zone subject without agreement, a breached stop-rule) and (2) what
+      concerns his perimeter that he may have missed (an ask, a decision, a deadline). Every alert carries its source
+      link and evidence level, drift alerts are challenged by non-Anthropic models through OpenRouter under an
+      estimated cost bound before they are shown, and "Rien à signaler" is a valid outcome. Keeps a local memory outside the repo
+      (hot observations, cold facts, tombstones, a coverage watermark, at-least-once delivery of each report). Read-only
+      on Notion, Linear and Teams. Use when the scheduled routines "tenir-ton-perimetre-midi" /
+      "tenir-ton-perimetre-soir" run, or when asked "tiens mon périmètre", "est-ce que je dérive ?", "qu'est-ce que
+      j'ai raté ?", "keep your perimeter".
+    category: domain-specific
+    plugin: modelo-internal
   - path: skills/linear-atlas/
     type: skill
     tags:
@@ -1284,7 +1326,7 @@ assets:
       a feature's proofs, or changing the vocabulary the `linear-atlas` check enforces. Triggers on "ticket type", "Linear
       template", "complexity", "complexité", "estimate", "split a ticket", "découper", "milestone", "feature", "proof
       ticket", "sub-issue proof", "preuve staging", "preuve prod", "Question or Blocker", "which model for this ticket",
-      "semantics.json".
+      "semantics.json", "Resources", "pull request", "attachment".
     category: workflows-and-processes
     plugin: agent-sessions
   - path: skills/linear-tracker/
@@ -1582,6 +1624,32 @@ assets:
           - ${CLAUDE_PLUGIN_ROOT}/skills/pr-watch/mcp/prw_mcp.py
     category: devx-and-agentic
     plugin: agent-sessions
+  - path: skills/forge-mcp/
+    type: skill
+    tags:
+      - ci-cd
+      - git
+      - github
+      - mcp
+      - python
+    description: >-
+      A local, read-only MCP server (`forge`, stdio, Python standard library) that answers the same four questions
+      whatever the Git host: which repo is this clone, is there an open PR for this branch, what is the state/CI/conflict
+      of this PR, did this commit reach that branch. Bitbucket Cloud (REST, port 443) and GitHub (through `gh`) today,
+      GitLab reserved. Built so a Claude Artifact can show live code progress through `host:forge`, and so agents stop
+      depending on a remote forge MCP that lacks `is_ancestor`. Ships the neutral tool contract, one provider per host,
+      and a probe that measured how artifacts may call a local MCP (calls only run right after a user gesture: refresh
+      on click, never by polling). Use when a page or agent needs PR state or "has this commit reached staging/prod"
+      from a local clone, when registering the server in Claude Desktop, or when adding a host. Triggers on "forge mcp",
+      "MCP forge", "host:forge", "PR status live", "is_ancestor", "artefact live Bitbucket/GitHub".
+    mcp:
+      - name: forge
+        command: python3
+        args:
+          - -I
+          - ${CLAUDE_PLUGIN_ROOT}/skills/forge-mcp/forge_mcp.py
+    category: devx-and-agentic
+    plugin: agent-sessions
   - path: skills/report-daily/
     type: skill
     tags:
@@ -1593,7 +1661,8 @@ assets:
       Guilhem's daily report: what happened the day before (meetings, merged PRs, Linear tickets, what reached recette
       and production), written as a local report AND published as an individual row of the Notion database "Daily Tiger"
       in the fixed template. Use when the scheduled routine "daily-veille-travail" runs, or when asked for "le daily",
-      "report daily", "publie ma daily dans Notion". Tuesday to Sunday only; Monday is covered by report-hebdo.
+      "report daily", "publie ma daily dans Notion". Tuesday to Friday only; Monday is covered by report-hebdo, and
+      nothing is published on weekends.
     category: domain-specific
     plugin: modelo-internal
   - path: skills/report-hebdo/
@@ -1785,6 +1854,22 @@ assets:
       gradient.
     category: frameworks-and-libraries
     plugin: frontend
+  - path: skills/tldr/
+    type: skill
+    tags:
+      - documentation
+      - process
+    description: >-
+      TL;DR ("Too Long Didn't Read") for speech: turns a context plus what the user intends to say, show or present into
+      the smallest faithful script that fits 1 to 2 minutes spoken (130 to 260 words, hard cap), adapted to the audience
+      (technical peers, management, or technical people new to the topic). Asks at most 3 refinement questions, names
+      the critical points (max 3), and lists what was cut and why so the user can overrule. Never invents a fact. Use to
+      prepare a daily, a demo, a status update, a steering-committee slot or any talk, or when the user says "tldr",
+      "Too Long Didn't Read", "prépare ton meeting", "prépare mon meeting", "prepare my meeting", "synthétise ce que je
+      veux dire", "résume ce que je vais dire", "prépare ma daily", "prépare ma démo", "fais court", "shorten what I
+      want to say", "make this fit in two minutes", "prep my standup".
+    category: standards
+    plugin: agent-sessions
   - path: skills/wc-live-demos-starlight/
     type: skill
     tags:

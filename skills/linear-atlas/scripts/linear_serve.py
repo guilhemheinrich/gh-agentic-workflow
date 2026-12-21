@@ -9,6 +9,7 @@ page shows it in an iframe so the SVG's own hover preview keeps working.
 import http.server
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -34,6 +35,7 @@ query($id: String!) { project(id: $id) { name slugId url state } }"""
 DEFAULT_DB = os.path.join(os.path.expanduser("~"), ".cache", "linear-atlas", "linear.sqlite")
 INACTIVE_PROJECT_STATES = ("completed", "canceled")
 PINNED = []  # slugIds given with --project: listed even when the key's user is neither member nor lead
+PIN_STORE = None  # the Store holding the projects added from the page (the "+" button); None with --no-db
 
 
 def linear_creds_normalize(value):
@@ -53,14 +55,42 @@ def list_my_projects(api_url):
             break
         after = page["pageInfo"]["endCursor"]
     seen = {p["slug"] for p in out}
-    for slug in PINNED:
+    stored = PIN_STORE.pins() if PIN_STORE else []
+    for slug in list(PINNED) + [s for s in stored if s not in PINNED]:
         if slug not in seen:
             node = ld.gql(api_url, key, QUERY_ONE_PROJECT, {"id": slug}).get("project")
             if not node:
+                if slug in stored:  # a pin added from the page that was deleted since: skip it, keep the list up
+                    continue
                 raise SystemExit("error: pinned project %r not found" % slug)
             out.append(project_row(node))
             seen.add(node["slugId"])
     return sorted(out, key=lambda p: (not p["active"], p["name"].lower()))
+
+
+def add_project(api_url, text):
+    """Pin the project a Linear URL names, whatever route ends it (/overview, /issues, /updates...).
+
+    Returns the project row. Raises ValueError with a message fit for the page."""
+    if PIN_STORE is None:
+        raise ValueError("the cache is off (--no-db): a project added from the page could not be kept")
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("paste the URL of a Linear project")
+    if re.match(r"^https?://", text):
+        try:
+            workspace, slug = ld.parse_project_url(text)
+        except SystemExit as exc:
+            raise ValueError(str(exc))
+        if ld.ACTIVE_WORKSPACE and workspace != ld.ACTIVE_WORKSPACE:
+            raise ValueError("this serve follows the workspace %r, the URL is from %r" % (ld.ACTIVE_WORKSPACE, workspace))
+    else:
+        slug = text
+    node = ld.gql(api_url, ld.api_key(), QUERY_ONE_PROJECT, {"id": slug}).get("project")
+    if not node:
+        raise ValueError("no Linear project found for %r" % slug)
+    PIN_STORE.add_pin(node["slugId"])
+    return project_row(node)
 
 
 def project_row(p):
@@ -167,6 +197,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def fail(self, code, message):
         self.send(code, json.dumps({"error": message}), "application/json")
 
+    def do_POST(self):
+        host = (self.headers.get("Host") or "").lower()
+        origin = self.headers.get("Origin")
+        # a write: refuse DNS rebinding and any page that is not this one
+        if host not in self.allowed_hosts or (origin and urllib.parse.urlsplit(origin).netloc.lower() != host):
+            return self.fail(403, "unexpected Host or Origin header")
+        if urllib.parse.urlsplit(self.path).path != "/api/projects":
+            return self.fail(404, "not found")
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
+            return self.fail(415, "expected application/json")
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(min(length, 4096)) or b"{}")
+            row = add_project(self.cache.api_url, body.get("url") if isinstance(body, dict) else None)
+        except (ValueError, TypeError) as exc:
+            return self.fail(400, str(exc))
+        except SystemExit as exc:
+            return self.fail(502, str(exc))
+        except Exception as exc:  # a storage error must answer, not drop the connection
+            return self.fail(500, "could not keep the project: %s" % exc)
+        self.send(200, json.dumps(row), "application/json")
+
     def do_GET(self):
         host = (self.headers.get("Host") or "").lower()
         if host not in self.allowed_hosts:  # refuse DNS rebinding: only the names we bound to
@@ -226,7 +278,13 @@ def serve_main(argv):
                            or next((ws for ws in (ld.linear_creds.workspace_from_url(p) for p in args.project) if ws), None))
     ld.api_key()  # fail now, naming the credential file to create
 
+    global PIN_STORE
     PINNED[:] = args.project
+    if not args.no_db:
+        import linear_store
+        import linear_sync
+        store = linear_store.Store(args.db)
+        PIN_STORE = store
     workspace = args.workspace
     if not workspace:
         projects = list_my_projects(args.api_url)
@@ -234,9 +292,6 @@ def serve_main(argv):
     if args.no_db:
         Handler.cache = ProjectCache(args.api_url)
     else:
-        import linear_store
-        import linear_sync
-        store = linear_store.Store(args.db)
         syncer = linear_sync.Syncer(store, args.api_url, args.sync_interval, args.full_every)
         Handler.cache = ProjectCache(
             args.api_url, ttl=5,
@@ -282,6 +337,7 @@ label small{color:var(--mute);margin-left:auto}
 <header>
   <strong>Linear dependencies</strong>
   <select id="project" aria-label="Project"></select>
+  <button id="addproject" title="Follow another Linear project: paste its URL (any tab: /overview, /issues, /updates...)">+</button>
   <label><input type="checkbox" id="iso"> hide issues without dependency</label>
   <label title="Also draw the issues one blocking link away from the filtered ones"><input type="checkbox" id="nb" checked> keep direct neighbors</label>
   <label><input type="checkbox" id="ext"> show outside links</label>
@@ -390,15 +446,27 @@ async function load(refresh) {
     draw(false);
   } catch (e) { say(e.message, true); }
 }
+async function loadProjects(select) {
+  const ps = await api('/api/projects');
+  $('project').replaceChildren(...ps.map(p => { const o = document.createElement('option'); o.value = p.slug; o.textContent = p.name + (p.active ? '' : ' (' + p.state + ')'); return o; }));
+  if (!ps.length) say('No project found for this API key.', true);
+  let saved = select; try { saved = saved || localStorage.getItem('linear-deps-project'); } catch (e) {}
+  if (saved && ps.some(p => p.slug === saved)) $('project').value = saved;
+}
 (async () => {
+  try { await loadProjects(); await load(false); } catch (e) { say(e.message, true); }
+})();
+$('addproject').onclick = async () => {
+  const url = prompt('URL of the Linear project to follow (any tab of it works):'); if (!url) return;
   try {
-    const ps = await api('/api/projects');
-    $('project').replaceChildren(...ps.map(p => { const o = document.createElement('option'); o.value = p.slug; o.textContent = p.name + (p.active ? '' : ' (' + p.state + ')'); return o; }));
-    if (!ps.length) say('No project found for this API key.', true);
-    const saved = localStorage.getItem('linear-deps-project'); if (saved && ps.some(p => p.slug === saved)) $('project').value = saved;
+    say('Adding the project…');
+    const r = await fetch('/api/projects', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url})});
+    const body = await r.json(); if (!r.ok) throw new Error(body.error || r.statusText);
+    await loadProjects(body.slug);
+    try { localStorage.setItem('linear-deps-project', body.slug); } catch (e) {}
     await load(false);
   } catch (e) { say(e.message, true); }
-})();
+};
 $('project').onchange = () => { try { localStorage.setItem('linear-deps-project', $('project').value); } catch (e) {} load(false); };
 $('iso').onchange = $('ext').onchange = $('nb').onchange = () => rebase();
 $('refresh').onclick = () => load(true);

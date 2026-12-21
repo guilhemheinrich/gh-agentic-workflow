@@ -164,7 +164,27 @@ start over.
 
 A project you are neither member nor lead of is not listed. Pin it with `--project
 <slugId>` (the hex tail of its URL, repeatable): `serve ... --project 5842ed0c2bcd`
-adds "Broker PA · Run & évolutions — courant".
+adds "Broker PA · Run & évolutions — courant". Or click the **+** beside the project list and paste
+the project's URL: whatever tab ends it (overview, issues, updates...), the slugId is read
+the same way. Pins added from the page are kept in the SQLite file (table `pinned_projects`), so
+they survive a container rebuild; `--project` pins live only on the command line. Without the
+cache (`--no-db`) the **+** refuses, since nothing could keep the project.
+
+#### Updating the plugin: rebuild the container
+
+The container mounts the scripts of **one plugin version**, so after a plugin update it keeps
+serving the old code (a container left on 0.2.0 never showed the status filter). Run, after
+every update, the script that ships next to `linear_deps.py`; it replaces the container on the
+**same name and the same port (4420)** and keeps the cache, the key and the `--project` pins:
+
+```bash
+bash ~/.claude/plugins/cache/gh-agentic-workflow/agent-sessions/<version>/skills/linear-atlas/scripts/atlas-serve.sh
+bash .../atlas-serve.sh --check   # exit 0 when up to date, 1 (and says why) when stale
+```
+
+`ATLAS_PORT` and `ATLAS_NAME` change the port and the name; the default is always 4420. An
+agent that updates the plugin, or that is told a feature of this page is missing, runs `--check`
+first and the rebuild when it prints `stale`.
 
 ### How to read the picture
 
@@ -323,6 +343,16 @@ docker run --rm -e LINEAR_API_KEY -v "$PWD":/work -w /work python:3.12-slim \
   --semantics .claude/linear/semantics.json --json --exit-zero
 ```
 
+**Targets.** The positional argument is, in turn: a graph JSON file, a project URL, or a ticket
+(`TT-123` or its URL). A ticket makes `verify` fetch the project the ticket belongs to, judge
+every rule on the whole project, and report only the ticket and its neighbours: `--depth N`
+(default 1, `all` for the whole connected graph) counts hops over the blocking links (both ways) and
+the parent / sub-issue links; `--issue TT-123` does the same on any target, a JSON file included.
+With **no target**, `--session ID` (or `$LW_SESSION`) takes the project of that session's open `lw`
+subscription (a ticket subscription gives the ticket and its project), which is how a pilot session
+attached to a project checks its own project; with no subscription it stops and asks for a target.
+The `/linear-verify` command wraps this.
+
 `--json` prints a sorted list of `{rule, status, issue, state, title, reason}`; the same
 input always gives the same bytes. Without it, one line per rule (`PASS`, `FAIL`,
 `UNKNOWN`, `N/A`) then the offending issues, under a `model:` header naming the files
@@ -432,6 +462,43 @@ state rule `done-proof-needs-done-change` passes on all (13 Proofs, no false ala
 
 **Hook.** `verify` is hook-ready as it stands (one command, `--json`, `--exit-zero`). A
 wrapper hook is not shipped yet (see `specs/GRIEVANCES.md`).
+
+### PR <-> ticket link check — `pr_link_check.py`
+
+A deterministic check of the delivery rules `pr-links-its-tickets` and
+`pr-attached-to-ticket-resources` (see `linear-semantics`), in both directions.
+
+```
+python pr_link_check.py pr --pr-json pr.json [--retries 5 --wait 20]   # or: --pr <url|number> [--repo o/r]
+python pr_link_check.py issues --issues TT-1 TT-2                      # or: --project <project url> [--states completed]
+```
+
+- `pr` collects the issue keys of a PR (branch, title, body outside code fences, `Refs:` / `Part of:` /
+  `Fixes:` commit trailers). For each `Technical task` or `Bug` (`--types` overrides) it requires a
+  markdown link `[KEY](<linear issue url>)` in the PR body (`pr-body-lacks-link`) and the PR URL among the
+  issue's attachments (`issue-lacks-pr-attachment`, with "only in description" when the URL is merely
+  written there). A Bug with Technical-task children is exempt from the attachment check. Other types are
+  listed as skipped. `--pr-json` takes a `gh pr view --json title,body,headRefName,url,commits` document;
+  `--pr` shells out to `gh` (the only place `gh` is needed).
+- Keys found only in the title or body are weak (UTF-8, SHA-256 and the like match the key shape): if
+  Linear does not know them they are listed as skipped, not failed. Keys from the branch name or a commit
+  trailer are strong: an unknown one is an `issue-not-found` finding. `--require-ticket` adds the finding
+  `pr-names-no-ticket` when the PR yields no checked code ticket (default off).
+- `issues` requires, for each code ticket in the given state types (default `completed`), an attachment
+  that looks like a git-host PR (`done-ticket-lacks-pr-attachment`): GitHub `/pull/N`, GitLab
+  `/-/merge_requests/N`, Bitbucket `/pull-requests/N`. GitLab and Bitbucket PRs are checked by URL shape
+  only. The tickets of a project come from one paginated query with their attachments.
+- Exit code 0 no finding, 1 findings, 2 usage, API or other error. `--json` prints
+  `{"ok", "findings": [{"id", "ticket", "message"}], "skipped"}`.
+- It needs a Linear API key (same lookup as `linear_deps.py`, `--workspace` picks the file).
+  `--issues-json FILE` (a `KEY -> issue` object shaped like the GraphQL node) replaces every Linear call:
+  offline use, dry run and tests (`tests/pr_link_check_test.py`).
+- **Async caveat**: Linear's Git integration attaches a PR some seconds after it is opened or edited, so
+  right after opening a PR the attachment check can fail spuriously. `--retries N --wait SECONDS` re-fetches
+  only the attachment check.
+- CI: `templates/github/pr-linear-links.yml` runs `pr` on every PR event (copy the script and its two
+  sibling modules to `.github/scripts/`, add the repository secret `LINEAR_API_KEY`). The template has not
+  been run in CI.
 
 ### The API key — where it comes from, where it lives
 

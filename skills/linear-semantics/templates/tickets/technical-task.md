@@ -36,4 +36,6 @@ Leaf of an integration task: the branch of its parent (`feature/<id>-<slug>`). I
 ## Done when
 
 Accepted by its target branch, pipeline of that merge green (a leaf: merged into the feature branch; an integration task: its branch merged into `staging`, all its sub-issues Done). The ticket stops there: showing it running is a Proof's job.
+
+PR attached in Resources and its description links the ticket.
 ```

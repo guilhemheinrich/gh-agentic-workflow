@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import threading
 import unittest
 import xml.dom.minidom as minidom
@@ -237,6 +238,52 @@ class ServerTest(unittest.TestCase):
 
     def test_foreign_host_header_is_refused(self):
         self.assertEqual(self.get("/", host="evil.example")[0], 403)
+
+    def post(self, body, host=None, origin=None, ctype="application/json"):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port)
+        headers = {"Host": host or "127.0.0.1:%d" % self.port, "Content-Type": ctype}
+        if origin:
+            headers["Origin"] = origin
+        conn.request("POST", "/api/projects", body=json.dumps(body), headers=headers)
+        r = conn.getresponse()
+        return r.status, json.loads(r.read().decode("utf-8"))
+
+    def test_add_project_from_a_url_with_any_route_pins_it(self):
+        import linear_store
+        saved_gql, saved_key, saved_store = ld.gql, os.environ.get("LINEAR_API_KEY"), ls.PIN_STORE
+        os.environ["LINEAR_API_KEY"] = "k"
+        asked = []
+        ld.gql = lambda api, key, q, v: (asked.append(v["id"]), {"project": {"name": "P", "slugId": "5842ed0c2bcd", "url": "u", "state": "started"}})[1]
+        tmp = tempfile.mkdtemp()  # :memory: is one database per thread, the handler runs in its own
+        ls.PIN_STORE = linear_store.Store(os.path.join(tmp, "t.sqlite"))
+        try:
+            for route in ("overview", "issues", "updates/all", "issues?filter=x"):
+                url = "https://linear.app/acme/project/broker-pa-5842ed0c2bcd/" + route
+                status, body = self.post({"url": url})
+                self.assertEqual((status, body["slug"]), (200, "5842ed0c2bcd"), route)
+            self.assertEqual(set(asked), {"5842ed0c2bcd"})
+            self.assertEqual(ls.PIN_STORE.pins(), ["5842ed0c2bcd"])
+        finally:
+            ld.gql, ls.PIN_STORE = saved_gql, saved_store
+            if saved_key is None:
+                os.environ.pop("LINEAR_API_KEY", None)
+            else:
+                os.environ["LINEAR_API_KEY"] = saved_key
+
+    def test_add_project_refuses_other_hosts_origins_and_content_types(self):
+        url = {"url": "https://linear.app/acme/project/x-5842ed0c2bcd"}
+        self.assertEqual(self.post(url, host="evil.example")[0], 403)
+        self.assertEqual(self.post(url, origin="http://evil.example")[0], 403)
+        self.assertEqual(self.post(url, ctype="text/plain")[0], 415)
+
+    def test_add_project_without_the_cache_says_so(self):
+        saved, ls.PIN_STORE = ls.PIN_STORE, None
+        try:
+            status, body = self.post({"url": "https://linear.app/acme/project/x-5842ed0c2bcd"})
+        finally:
+            ls.PIN_STORE = saved
+        self.assertEqual(status, 400)
+        self.assertIn("--no-db", body["error"])
 
     def test_facets_endpoint(self):
         status, _, body = self.get("/api/facets?project=p")

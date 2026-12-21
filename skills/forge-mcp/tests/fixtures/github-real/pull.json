@@ -1,0 +1,17 @@
+{
+ "number": 70,
+ "state": "closed",
+ "merged": true,
+ "merged_at": "2026-12-07T23:13:53Z",
+ "title": "fix(agent-sessions): ticket ids in PR descriptions are links",
+ "html_url": "https://github.com/guilhemheinrich/gh-agentic-workflow/pull/70",
+ "merge_commit_sha": "92e9c68d38aa20b8485ba96f0479b993994c513f",
+ "mergeable": null,
+ "mergeable_state": "unknown",
+ "head": {
+  "sha": "010fb8a4c368f21db393abb77f67d3b55ff6c2dd"
+ },
+ "base": {
+  "ref": "main"
+ }
+}

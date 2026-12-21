@@ -1,0 +1,32 @@
+{
+ "id": 18,
+ "state": "MERGED",
+ "title": "[TT-0000] example pull request title",
+ "links": {
+  "html": {
+   "href": "https://bitbucket.org/ws/repo/pull-requests/18"
+  }
+ },
+ "source": {
+  "commit": {
+   "hash": "4b7a3922372d"
+  }
+ },
+ "destination": {
+  "branch": {
+   "name": "staging"
+  }
+ },
+ "merge_commit": {
+  "hash": "ea36cb33fa54",
+  "links": {
+   "self": {
+    "href": "https://api.bitbucket.org/2.0/repositories/ws/repo/commit/ea36cb33fa54"
+   },
+   "html": {
+    "href": "https://bitbucket.org/ws/repo/commits/ea36cb33fa54"
+   }
+  },
+  "type": "commit"
+ }
+}
