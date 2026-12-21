@@ -44,7 +44,7 @@ from pathlib import Path
 
 MODEL_FORMAT = "delivery-model/1"
 BASE_LEVELS = ("none", "open", "merged")                  # below every stage, lowest first
-BASE_LABELS = {"none": "Sans PR", "open": "PR ouverte (code pas mergé)", "merged": "Mergé hors branches de déploiement"}
+BASE_LABELS = {"none": "Sans PR", "open": "PR ouverte (code pas mergé)", "merged": "Mergé, aucune étape atteinte"}
 CODE_TYPES = ("Technical task", "Feature", "Bug", "Improvement")   # a Question or a Proof never merges code
 MAX_STAGES = 4
 STAGE_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")
