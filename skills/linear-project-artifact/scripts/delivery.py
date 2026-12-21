@@ -292,12 +292,57 @@ def run_gh(argv):
     return done.returncode, done.stdout, done.stderr
 
 
+GITHUB_API = "https://api.github.com"
+
+
+class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only within the API host, so the Authorization header never travels elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(urllib.parse.urljoin(req.full_url, newurl))
+        if (old.scheme, old.netloc) != (new.scheme, new.netloc):
+            return None                               # surfaces as an HTTPError, which the runner reports
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def github_api_runner(token, api=GITHUB_API, timeout=60):
+    """A runner for GitHub without the `gh` CLI (the serve container has none): `runner(["gh", "api", path])`
+    -> (returncode, stdout, stderr) from `<api>/<path>` with `Authorization: Bearer <token>`.
+
+    Same contract as the Bitbucket client: a 404 is an answer (code 1, "HTTP 404"; the provider reads it as
+    "not found"); 401/403/429/5xx, any other non-success status, a timeout, a network error raise
+    ProviderUnavailable HERE (the `gh` path has to infer it from stderr). Messages carry the path without its
+    query string and never the token."""
+    opener = urllib.request.build_opener(_SameHostRedirects)
+
+    def runner(argv):
+        path = argv[2]
+        req = urllib.request.Request(api.rstrip("/") + "/" + path.lstrip("/"), headers={
+            "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "linear-project-artifact-delivery"})
+        shown = path.split("?")[0]
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                return 0, resp.read().decode("utf-8", "replace"), ""
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if exc.code == 404:
+                return 1, "", "HTTP 404: Not Found"
+            raise ProviderUnavailable("GitHub answered HTTP %d for %s" % (exc.code, shown)) from None
+        except urllib.error.URLError as exc:
+            raise ProviderUnavailable("cannot reach GitHub: %s" % exc.reason) from None
+        except OSError as exc:                        # read timeout, connection reset
+            raise ProviderUnavailable("GitHub answered unusably (%s) for %s" % (type(exc).__name__, shown)) from None
+    return runner
+
+
 class GitHub(Provider):
-    """GitHub through the `gh` CLI (`gh api`), read-only, cached; it uses whatever `gh` is logged in with."""
+    """GitHub through the `gh` CLI (`gh api`), or through the REST API with GH_TOKEN when `gh` is absent;
+    read-only, cached; the CLI uses whatever it is logged in with."""
     kind = "github"
     url_re = re.compile(r"^https?://github\.com/([^/]+)/([^/]+)/pull/(\d+)")
     url_fmt = "https://github.com/%s/%s/pull/%d"
-    unavailable_reason = "`gh` not found on PATH or not authenticated (gh auth login, GH_TOKEN)"
+    unavailable_reason = "neither `gh` on PATH nor GH_TOKEN set, or not authenticated (gh auth login, GH_TOKEN)"
     AUTH_HINTS = ("gh auth login", "GH_TOKEN", "GITHUB_TOKEN", "HTTP 401", "authentication")
 
     def __init__(self, runner=run_gh):
@@ -305,7 +350,10 @@ class GitHub(Provider):
 
     @classmethod
     def from_environment(cls, creds_path=None):
-        return cls() if shutil.which("gh") else None
+        if shutil.which("gh"):
+            return cls()
+        token = os.environ.get("GH_TOKEN")
+        return cls(runner=github_api_runner(token)) if token else None
 
     def get(self, path):
         """JSON of `gh api <path>`; None when this one call fails (404 included). ProviderUnavailable without gh or login."""

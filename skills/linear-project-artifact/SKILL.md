@@ -205,7 +205,7 @@ that commit is contained in the stage branches and in a matching tag. Providers:
 | Provider | URL Linear attaches | Auth | Endpoints | Ancestry check |
 |---|---|---|---|---|
 | Bitbucket | `https://bitbucket.org/<ws>/<repo>/pull-requests/<n>` | `BB_EMAIL` + `BB_TOKEN` (env or `--bitbucket-creds` file) | REST `pullrequests/<n>`, `refs/tags`, `merge-base/<commit>..<branch>` | the merge base equals the commit; tag stage tests the **latest** matching tag only |
-| GitHub | `https://github.com/<owner>/<repo>/pull/<n>` | the `gh` CLI, already logged in (`GH_TOKEN` or `gh auth login`) | `gh api repos/<o>/<r>/pulls/<n>`, `.../tags?per_page=100`, `.../compare/<commit>...<branch>` | `compare` status is `ahead` or `identical`; tag stage accepts **any** matching tag (up to 30; the API does not order tags) |
+| GitHub | `https://github.com/<owner>/<repo>/pull/<n>` | the `gh` CLI, already logged in (`GH_TOKEN` or `gh auth login`); with no `gh` on PATH (the serve container) and `GH_TOKEN` set, the same endpoints are read from `https://api.github.com` with `Authorization: Bearer` (`github_api_runner`, stdlib urllib; redirects followed on the API host only) | `gh api repos/<o>/<r>/pulls/<n>`, `.../tags?per_page=100`, `.../compare/<commit>...<branch>` | `compare` status is `ahead` or `identical`; tag stage accepts **any** matching tag (up to 30; the API does not order tags) |
 
 A 404 or a failing call for one PR leaves it "UNKNOWN" (excluded from the level). A provider that
 cannot be used is dropped for the run: its PRs get no level (note "provider unavailable"), one
