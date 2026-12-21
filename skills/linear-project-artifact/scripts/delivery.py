@@ -62,6 +62,10 @@ def normalize_model(raw):
         return default_model()
     if not isinstance(raw, dict):
         raise ValueError("the delivery model must be a JSON object")
+    # Ids a stage may not take: the fixed levels, plus the template's own not-delivered buckets
+    # (a stage called "done" would collide with "done without code").
+    reserved = BASE_LEVELS + ("done", "started", "todo")
+    override_keys = ("branches", "tag")                  # what a per-repository override may change
     errors, base = [], default_model()
     code_types = raw.get("code_types", base["code_types"])
     if not (isinstance(code_types, list) and all(isinstance(t, str) and t for t in code_types)):
@@ -80,9 +84,11 @@ def normalize_model(raw):
             errors.append("%s must be an object" % where)
             continue
         sid, label, branches, tag = st.get("id"), st.get("label"), st.get("branches"), st.get("tag")
-        if not (isinstance(sid, str) and STAGE_ID_RE.match(sid)) or sid in BASE_LEVELS or sid in seen:
-            errors.append("%s.id must be unique, lowercase [a-z0-9_-] and not none/open/merged" % where)
-        seen.add(sid)
+        if not (isinstance(sid, str) and STAGE_ID_RE.match(sid)) or sid in reserved or sid in seen:
+            errors.append("%s.id must be a unique string, lowercase [a-z0-9_-] and not one of %s"
+                          % (where, "/".join(reserved)))
+        if isinstance(sid, str):
+            seen.add(sid)
         if not (isinstance(label, str) and label.strip()):
             errors.append("%s.label is empty" % where)
         if not (isinstance(branches, list) and branches and all(isinstance(b, str) and b for b in branches)):
@@ -98,9 +104,29 @@ def normalize_model(raw):
         if not isinstance(repos, dict):
             raise ValueError("repos must map a repository name to per-stage overrides")
         ids = {c["id"] for c in clean}
+        problems, kept = [], {}
         for name, ov in repos.items():
-            if not isinstance(ov, dict) or not all(k in ids and isinstance(v, dict) for k, v in ov.items()):
-                raise ValueError("repos[%s] must map existing stage ids to {branches, tag} objects" % name)
+            if not isinstance(ov, dict):
+                problems.append("repos[%s] must map existing stage ids to {branches, tag} objects" % name)
+                continue
+            kept[name] = {}
+            for sid, patch in ov.items():
+                at = "repos[%s].%s" % (name, sid)
+                if sid not in ids or not isinstance(patch, dict):
+                    problems.append("%s must be a {branches, tag} object of an existing stage id" % at)
+                    continue
+                extra = sorted(k for k in patch if k not in override_keys)
+                if extra:
+                    problems.append("%s may only set branches and tag, not %s" % (at, ", ".join(map(str, extra))))
+                if "branches" in patch and not (isinstance(patch["branches"], list) and patch["branches"]
+                                                and all(isinstance(b, str) and b for b in patch["branches"])):
+                    problems.append("%s.branches must be a non-empty list of branch names" % at)
+                if "tag" in patch and not (isinstance(patch["tag"], str) and patch["tag"]):
+                    problems.append("%s.tag must be a tag glob such as v*" % at)
+                kept[name][sid] = {k: patch[k] for k in override_keys if k in patch}
+        if problems:
+            raise ValueError("\n".join(problems))
+        repos = kept
         out["repos"] = repos
     return out
 

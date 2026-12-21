@@ -67,7 +67,8 @@ the folder read-only, never put a key on a command line or in a chat.
 #    reported once on stderr and its pull requests stay unresolved; with none available the
 #    delivery column is simply absent from the page. `--no-delivery` skips the lookup
 #    (`--no-bitbucket` is a deprecated alias). The delivery model (what "staging" and "prod"
-#    mean here) comes from --delivery-model FILE, --env NAME=BRANCH[@TAG], or the
+#    mean here) comes from --delivery-model FILE, --env NAME=BRANCH[@TAG], the atlas config
+#    (--config, `~/.config/linear-atlas/config.json`), or the
 #    `delivery` key of ./.linear.json; see "Delivery" below. Default: one stage, merged into main.
 #    Docker: the image needs `gh` (python:3.12-slim has none, so build or pick an image with it)
 #    and `-e GH_TOKEN` to pass the token; or run the same command with python3 on the host.
@@ -181,7 +182,9 @@ Three real shapes, from the sentences users gave:
 ```
 
 **Where it is declared** (first hit wins): `--delivery-model FILE`, then `--env NAME=BRANCH[,BRANCH][@TAGGLOB]`
-(repeatable, lowest stage first, free names; e.g. `--env develop=develop --env staging=main --env 'prod=main@v*'`), then the `delivery` key of `./.linear.json`, then the default. It is
+(repeatable, lowest stage first, free names; e.g. `--env develop=develop --env staging=main --env 'prod=main@v*'`), then the **atlas config** entry of the URL's project (`--config PATH`, else `$LINEAR_ATLAS_CONFIG`, else
+`~/.config/linear-atlas/config.json`; see `linear-atlas/scripts/atlas_config.py`; skipped without a project URL), then the `delivery` key of `./.linear.json`, then the default.
+A config file that does not parse stops the run with `error:` and is never rewritten. It is
 written into `extras.json`, then into the page twice: in `payload.delivery.model` and in
 `<script type="application/json" id="delivery-model">`. **A refresh with no config reads it back
 from the published page** (that script tag) and passes it as `--delivery-model`, so a model is
@@ -190,6 +193,10 @@ declared once. The page also prints the rule in plain words under the overview.
 Colours follow the depth from the **last** stage whatever it is called: last stage green, the one
 before cyan, then blue, then indigo; slate for merged elsewhere and raspberry for PR open. Not-delivered
 buckets (done without code, in progress, to do) keep Linear's colours.
+
+The model is validated by `delivery.normalize_model`: stage ids are free lowercase strings except `none`, `open`,
+`merged`, `done`, `started`, `todo` (reserved); a per-repository override (`repos`) may only set `branches`
+(non-empty list of strings) and `tag` (string) of an existing stage.
 
 `collect` lists the pull requests Linear attached to each ticket (Bitbucket or GitHub), then asks
 the provider matching each URL (read-only) whether it is merged, with which commit, and whether

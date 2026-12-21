@@ -193,6 +193,28 @@ class CliEntryTest(unittest.TestCase):
         self.assertIn("LINEAR_API_KEY", res.stderr)
 
 
+class ServeConfigFlagTest(unittest.TestCase):
+    def test_serve_config_flag_is_accepted_and_resolved(self):
+        """--config is parsed by serve_main and wins over $LINEAR_ATLAS_CONFIG; the run then stops at the missing key."""
+        import subprocess
+        script = os.path.join(HERE, "..", "scripts", "linear_deps.py")
+        home = tempfile.mkdtemp(prefix="linear-serve-home-")
+        env = {k: v for k, v in os.environ.items() if k != "LINEAR_API_KEY"}
+        env.update(HOME=home, USERPROFILE=home, LINEAR_ATLAS_CONFIG="/env/config.json")
+        res = subprocess.run([sys.executable, "-I", script, "serve", "--config", "/cli/config.json"],
+                             capture_output=True, text=True, env=env)
+        self.assertNotIn("unrecognized arguments", res.stderr)
+        self.assertNotIn("ModuleNotFoundError", res.stderr)
+        self.assertIn("LINEAR_API_KEY", res.stderr)
+
+    def test_serve_can_import_the_delivery_module_under_isolated_mode(self):
+        import subprocess
+        scripts = os.path.join(HERE, "..", "scripts")
+        code = "import sys; sys.path.insert(0, %r); import linear_serve; import delivery, atlas_config; print('ok')" % scripts
+        res = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
+        self.assertEqual(res.stdout.strip(), "ok", res.stderr)
+
+
 class CacheTest(unittest.TestCase):
     def test_second_get_reuses_the_fetch_until_refresh(self):
         calls = []

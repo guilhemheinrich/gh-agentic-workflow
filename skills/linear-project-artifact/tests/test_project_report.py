@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -13,8 +14,36 @@ SKILL = Path(__file__).resolve().parents[1]
 FIXTURE = SKILL.parent / "linear-atlas" / "tests" / "fixtures" / "linear-deps-milestones.json"
 sys.path.insert(0, str(SKILL / "scripts"))
 
+sys.path.insert(0, str(SKILL.parent / "linear-atlas" / "scripts"))
+
+import atlas_config  # noqa: E402
 import delivery  # noqa: E402
 import project_report  # noqa: E402
+
+
+@contextlib.contextmanager
+def _chdir(path):
+    """The model also reads ./.linear.json: run in a scratch directory."""
+    before = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(before)
+
+
+@contextlib.contextmanager
+def _environ(**values):
+    saved = {k: os.environ.get(k) for k in values}
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
 NARRATIVE = {
     "status": "at_risk",
@@ -187,6 +216,84 @@ class DeliveryTest(unittest.TestCase):
             f.write_text(json.dumps({"team": "TT", "delivery": {"stages": [{"id": "live", "label": "Live", "branches": ["trunk"]}]}}), encoding="utf-8")
             args = project_report.argparse.Namespace(delivery_model=str(f), env=None)
             self.assertEqual(project_report.load_model(args)["stages"][0]["branches"], ["trunk"])
+
+    def test_model_validation_refuses_reserved_ids_and_loose_overrides(self):
+        stage = lambda sid: {"stages": [{"id": sid, "label": "x", "branches": ["main"]}]}
+        for sid in ("done", "started", "todo", "none", "open", "merged"):
+            with self.subTest(sid), self.assertRaises(ValueError):
+                delivery.normalize_model(stage(sid))
+        for sid in (["a"], {"a": 1}, 3, None):          # unhashable or non-string ids used to raise TypeError
+            with self.subTest(repr(sid)), self.assertRaises(ValueError):
+                delivery.normalize_model(stage(sid))
+        base = {"stages": [{"id": "prod", "label": "Prod", "branches": ["main"]}]}
+        for ov in ({"id": "other"}, {"label": "x"}, {"branches": None}, {"branches": []}, {"branches": [1]},
+                   {"tag": 3}, {"tag": None}, "nope"):
+            with self.subTest(repr(ov)), self.assertRaises(ValueError):
+                delivery.normalize_model(dict(base, repos={"r": {"prod": ov}}))
+        with self.assertRaises(ValueError):
+            delivery.normalize_model(dict(base, repos={"r": "nope"}))
+        ok = delivery.normalize_model(dict(base, repos={"r": {"prod": {"branches": ["release"], "tag": "v*"}}}))
+        self.assertEqual(ok["repos"]["r"]["prod"], {"branches": ["release"], "tag": "v*"})
+
+    def test_normalize_model_is_idempotent(self):
+        once = delivery.normalize_model(dict(self.model(), repos={"r": {"prod": {"tag": "v*"}}}))
+        self.assertEqual(delivery.normalize_model(once), once)
+
+    def test_load_model_precedence_with_the_atlas_config(self):
+        url = "https://linear.app/acme/project/demo-484d7fc79130"
+        model = lambda branch: {"stages": [{"id": "live", "label": "Live", "branches": [branch]}]}
+        branch_of = lambda args: project_report.load_model(args)["stages"][0]["branches"]
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            cfg = Path(tmp) / "cfg" / "config.json"
+            atlas_config.set_delivery("484d7fc79130", model("from-atlas"), cfg)
+            Path(".linear.json").write_text(json.dumps({"delivery": model("from-linear-json")}), encoding="utf-8")
+            file_model = Path(tmp) / "m.json"
+            file_model.write_text(json.dumps(model("from-file")), encoding="utf-8")
+            ns = lambda **kw: project_report.argparse.Namespace(**dict(
+                dict(delivery_model=None, env=None, project_url=url, config=str(cfg)), **kw))
+            self.assertEqual(branch_of(ns(delivery_model=str(file_model), env=["x=env"])), ["from-file"])
+            self.assertEqual(branch_of(ns(env=["x=env"])), ["env"])
+            self.assertEqual(branch_of(ns()), ["from-atlas"])
+            # another project of the same file has no entry: falls through to ./.linear.json
+            other = ns(project_url="https://linear.app/acme/project/demo-aaaaaaaaaaaa")
+            self.assertEqual(branch_of(other), ["from-linear-json"])
+            # no URL, or no `config` attribute at all: the atlas config is skipped
+            self.assertEqual(branch_of(ns(project_url=None)), ["from-linear-json"])
+            bare = project_report.argparse.Namespace(delivery_model=None, env=None)
+            self.assertEqual(branch_of(bare), ["from-linear-json"])
+            Path(".linear.json").unlink()
+            self.assertEqual(branch_of(ns(project_url=None)), ["main"])               # the default
+
+    def test_load_model_reads_the_environment_variable_when_no_flag_is_given(self):
+        url = "https://linear.app/acme/project/demo-484d7fc79130"
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            cfg = Path(tmp) / "config.json"
+            atlas_config.set_delivery("484d7fc79130", {"stages": [{"id": "live", "label": "L", "branches": ["envvar"]}]}, cfg)
+            args = project_report.argparse.Namespace(delivery_model=None, env=None, project_url=url, config=None)
+            with _environ(**{atlas_config.ENV_VAR: str(cfg)}):
+                self.assertEqual(project_report.load_model(args)["stages"][0]["branches"], ["envvar"])
+
+    def test_a_malformed_atlas_config_is_a_clean_error_exit(self):
+        url = "https://linear.app/acme/project/demo-484d7fc79130"
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            cfg = Path(tmp) / "config.json"
+            cfg.write_text("{broken", encoding="utf-8")
+            args = project_report.argparse.Namespace(delivery_model=None, env=None, project_url=url, config=str(cfg))
+            with self.assertRaises(SystemExit) as ctx:
+                project_report.load_model(args)
+            self.assertTrue(str(ctx.exception).startswith("error:"), str(ctx.exception))
+            self.assertIn(str(cfg), str(ctx.exception))
+            self.assertEqual(cfg.read_text(encoding="utf-8"), "{broken")
+
+    def test_collect_accepts_config(self):
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            cfg = Path(tmp) / "config.json"
+            atlas_config.set_delivery("484d7fc79130", {"stages": [{"id": "live", "label": "Live", "branches": ["trunk"]}]}, cfg)
+            out = Path(tmp) / "out"
+            project_report.main(["collect", "https://linear.app/acme/project/demo-484d7fc79130", "--from-json", str(FIXTURE),
+                                 "--out", str(out), "--config", str(cfg), "--no-delivery"])
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["delivery"]["model"]["stages"][0]["id"], "live")
 
     def test_activity_is_a_cumulative_step_series(self):
         extras = {"A-1": {"created": "2026-01-01T10:00", "started": "2026-01-02T10:00", "completed": "2026-01-03T10:00"},

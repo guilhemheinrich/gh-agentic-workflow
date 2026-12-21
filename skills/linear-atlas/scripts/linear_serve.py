@@ -17,6 +17,11 @@ import urllib.parse
 
 import linear_deps as ld
 
+# `python -I` drops the script directory from sys.path; the delivery resolver lives in the sibling skill
+# (project_report.py does the same the other way round).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "linear-project-artifact", "scripts"))
+import atlas_config  # noqa: E402
+
 CACHE_TTL = 60  # seconds a fetched project is reused before the next request refetches it
 
 QUERY_MY_PROJECTS = """
@@ -271,12 +276,16 @@ def serve_main(argv):
                     help="differential pull period (default 60; 0 = no background pull, Refresh still works)")
     ap.add_argument("--full-every", type=int, default=30, metavar="N",
                     help="every N-th pull re-reads each tracked project in full (default 30; 0 = never)")
+    ap.add_argument("--config", metavar="PATH",
+                    help="atlas config file holding each project's delivery model (default $LINEAR_ATLAS_CONFIG, "
+                         "else %s)" % atlas_config.DEFAULT_PATH)
     ap.add_argument("--api-url", default=ld.API_URL, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
     # one serve, one workspace: --workspace, else the one of a pinned project URL
     ld.ACTIVE_WORKSPACE = (linear_creds_normalize(args.workspace)
                            or next((ws for ws in (ld.linear_creds.workspace_from_url(p) for p in args.project) if ws), None))
     ld.api_key()  # fail now, naming the credential file to create
+    Handler.config_path = atlas_config.config_path(args.config)
 
     global PIN_STORE
     PINNED[:] = args.project
