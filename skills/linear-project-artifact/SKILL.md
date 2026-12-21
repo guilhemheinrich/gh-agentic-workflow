@@ -200,10 +200,18 @@ that commit is contained in the stage branches and in a matching tag. Providers:
 | Bitbucket | `https://bitbucket.org/<ws>/<repo>/pull-requests/<n>` | `BB_EMAIL` + `BB_TOKEN` (env or `--bitbucket-creds` file) | REST `pullrequests/<n>`, `refs/tags`, `merge-base/<commit>..<branch>` | the merge base equals the commit; tag stage tests the **latest** matching tag only |
 | GitHub | `https://github.com/<owner>/<repo>/pull/<n>` | the `gh` CLI, already logged in (`GH_TOKEN` or `gh auth login`) | `gh api repos/<o>/<r>/pulls/<n>`, `.../tags?per_page=100`, `.../compare/<commit>...<branch>` | `compare` status is `ahead` or `identical`; tag stage accepts **any** matching tag (up to 30; the API does not order tags) |
 
-A 404 or a failing call for one PR leaves it "UNKNOWN" (excluded from the level); a missing
-Bitbucket credential, a `gh` not on PATH or not logged in makes the **provider** unavailable: its
-PRs get no level (note "provider unavailable"), one warning goes to stderr, and the rest is still
-resolved.
+A 404 or a failing call for one PR leaves it "UNKNOWN" (excluded from the level). A provider that
+cannot be used is dropped for the run: its PRs get no level (note "provider unavailable"), one
+warning goes to stderr, and the other providers' PRs are still resolved. Two causes are kept apart
+(`Clients.not_configured` vs `Clients.failed`, and `unavailable` on each PR entry):
+`not_configured` (no Bitbucket credential, `gh` not on PATH) and `runtime_failure` (Bitbucket
+answering 401/403/429/5xx or unreachable, `gh` logged out: `ProviderUnavailable`).
+
+Each merged PR entry also says **which configured branch holds it**: `dest` (its target branch),
+`branches` `{branch: bool}` for every branch the (per-repo overridden) stages name, and `stages`
+`{stage_id: bool}`. Example with `staging = develop, main`, `prod = main`: a PR merged into
+`develop` reports `branches: {develop: true, main: false}`, `stages: {staging: true, prod: false}`.
+Open, declined, unreadable and merge-commit-less PRs carry no `branches`/`stages` (nothing measured).
 
 **Adding a provider** (GitLab…): subclass `Provider` in `scripts/delivery.py`, set `kind`, `url_re`
 (owner, repo, number) and `url_fmt`, implement `from_environment()` (an instance, or None when
