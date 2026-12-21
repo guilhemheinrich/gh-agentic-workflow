@@ -172,6 +172,16 @@ class SchedulingTest(JobCase):
         self.assertEqual((self.fetches, self.jobs.snapshot(SLUG)["revision"], self.jobs.snapshot(SLUG)["status"]),
                          (3, 3, "ready"))
 
+    def test_refresh_marks_a_ready_snapshot_pending_and_the_run_stores_the_next_revision(self):
+        self.jobs.enqueue(SLUG)
+        self.jobs.drain()
+        self.assertEqual((self.jobs.snapshot(SLUG)["status"], self.jobs.snapshot(SLUG)["revision"]), ("ready", 1))
+        self.jobs.refresh(SLUG)
+        self.assertEqual((self.jobs.snapshot(SLUG)["status"], self.jobs.snapshot(SLUG)["revision"]), ("pending", 1))
+        self.assertEqual(self.jobs.queue_snapshot(), [SLUG])
+        self.jobs.drain()
+        self.assertEqual((self.jobs.snapshot(SLUG)["status"], self.jobs.snapshot(SLUG)["revision"]), ("ready", 2))
+
     def test_a_project_queued_twice_runs_once(self):
         self.jobs.enqueue(SLUG)
         self.jobs.enqueue(SLUG)

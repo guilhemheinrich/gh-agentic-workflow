@@ -245,6 +245,30 @@ class DeliveryRoutesTest(unittest.TestCase):
         self.assertNotIn("résolution en cours", html)
         self.assertIn("En staging", html)
 
+    def test_refresh_on_a_ready_snapshot_reads_pending_then_the_next_run_stores_the_next_revision(self):
+        ls.Handler.cache = ls.ProjectCache("x", fetch=self.backfill,      # the wiring serve_main builds
+                                           on_refresh=ls.chain_refresh(self.jobs, lambda slug: None))
+        self.call("GET", "/report?project=" + SLUG)
+        self.jobs.drain()
+        before = self.jcall("GET", "/api/delivery?project=" + SLUG)[1]
+        self.assertEqual((before["status"], before["revision"]), ("ready", 1))
+        status, _, html = self.call("GET", "/report?project=" + SLUG + "&refresh=1")
+        self.assertEqual(status, 200)
+        self.assertIn("résolution en cours", html)                         # not the stale page
+        self.assertNotIn("refresh=1", html)                                # the self-reload must not queue a run again
+        self.assertEqual(self.jobs.queue_snapshot(), [SLUG])
+        mid = self.jcall("GET", "/api/delivery?project=" + SLUG)[1]
+        self.assertEqual((mid["status"], mid["revision"]), ("pending", 1))
+        self.jobs.drain()
+        after = self.jcall("GET", "/api/delivery?project=" + SLUG)[1]
+        self.assertEqual((after["status"], after["revision"]), ("ready", 2))
+        self.assertNotIn("résolution en cours", self.call("GET", "/report?project=" + SLUG)[2])
+
+    def test_the_waiting_page_reloads_the_plain_report_url(self):
+        self.call("GET", "/report?project=" + SLUG)
+        html = self.call("GET", "/report?project=" + SLUG)[2]
+        self.assertIn('content="3;url=/report?project=%s"' % SLUG, html)
+
     def test_report_shows_the_error_when_the_first_run_failed(self):
         def boom(slug):
             raise SystemExit("error: Linear answered HTTP 502 <b>x</b>")

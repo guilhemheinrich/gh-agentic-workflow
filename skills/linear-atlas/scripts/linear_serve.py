@@ -315,7 +315,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.delivery.open_project(slug)                  # the first /report queues a run at once, then the interval
         snap = self.delivery.snapshot(slug)
         if snap["extras"] is None or snap["status"] == "pending":
-            return self.send(200, status_page(snap, row["name"]), "text/html; charset=utf-8")
+            return self.send(200, status_page(snap, row["name"], slug), "text/html; charset=utf-8")
         export = ld.build_export(data, row["url"], self.workspace)
         payload = project_report.build_payload(export, project_report.compute(export), snap["extras"])
         return self.send(200, project_report.render_html(payload, snap["extras"]["model"], "Linear"),
@@ -377,14 +377,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.fail(404, "not found")
 
 
-def status_page(snap, name):
-    """A small page for a project whose delivery has no result to show yet: running (it reloads itself) or failed."""
+def status_page(snap, name, slug):
+    """A small page for a project whose delivery has no result to show yet: running (it reloads itself, on the plain
+    /report URL: reloading a `refresh=1` one would queue a run at every tick) or failed."""
     esc = lambda text: str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")  # noqa: E731
     if snap["status"] == "error" and snap["extras"] is None:
         head, line, refresh = "Livraison indisponible", "La résolution a échoué : %s" % esc(snap["error"]), ""
     else:
         head, line = "Livraison", "Livraison : résolution en cours…"
-        refresh = '<meta http-equiv="refresh" content="3">'
+        refresh = '<meta http-equiv="refresh" content="3;url=/report?project=%s">' % urllib.parse.quote(slug, safe="")
     return ('<!doctype html><html lang="fr"><head><meta charset="utf-8">%s<title>%s</title></head>'
             '<body style="font:14px system-ui,sans-serif;margin:2em"><h1>%s</h1><p>%s</p></body></html>'
             % (refresh, esc(head), esc(name), line))
