@@ -1,5 +1,6 @@
 """Offline tests of project_report.py on the milestone fixture of linear-atlas."""
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -752,6 +753,94 @@ class GitHubApiRunnerTest(unittest.TestCase):
         self.assertIsNone(provider(None, {}))
         self.assertIsNone(provider(None, {"GH_TOKEN": ""}))
         self.assertNotIn(self.TOKEN, repr(via_token))
+
+
+class PayloadRenderTest(unittest.TestCase):
+    """build_payload / render_html: the page can be produced from memory, with or without a narrative."""
+
+    @classmethod
+    def setUpClass(cls):
+        data = project_report.linear_deps.load_json(str(FIXTURE))
+        cls.export = project_report.linear_deps.build_export(data, "", None)
+        cls.report = project_report.compute(cls.export)
+
+    def report_without_date(self):
+        return {k: v for k, v in self.report.items() if k != "generated"}
+
+    @staticmethod
+    def payload_of(html):
+        return json.loads(html.split('id="payload">')[1].split("</script>")[0].replace("<\\/", "</"))
+
+    def merged_pr(self):
+        return {"repo": "acme/calendar", "id": 186, "url": "https://github.com/acme/calendar/pull/186", "state": "MERGED",
+                "dest": "develop", "level": "staging", "commit": "abc123abc123",
+                "branches": {"develop": True, "main": True, "release": False}, "stages": {"staging": True}}
+
+    def test_payload_without_narrative(self):
+        payload = project_report.build_payload(self.export, self.report_without_date(), {})
+        self.assertIsNone(payload["narrative"])
+        self.assertIsNone(payload["narrative_at"])
+        self.assertEqual(payload["report"]["generated"], datetime.date.today().isoformat())   # collect sets it; serve does not
+        self.assertEqual(set(payload["nodes"]), {n["identifier"] for n in self.export["nodes"] if not n["external"]})
+        self.assertFalse(payload["delivery"]["resolved"])
+        self.assertEqual(payload["delivery"]["labels"]["merged"], "Mergé, aucune étape atteinte")
+
+    def test_payload_keeps_a_given_date_and_does_not_mutate_the_report(self):
+        report = dict(self.report, generated="2026-01-02")
+        payload = project_report.build_payload(self.export, report, {})
+        self.assertEqual(payload["report"]["generated"], "2026-01-02")
+        bare = self.report_without_date()
+        project_report.build_payload(self.export, bare, {})
+        self.assertNotIn("generated", bare)
+
+    def test_payload_with_narrative_stamps_it(self):
+        payload = project_report.build_payload(self.export, self.report, {}, NARRATIVE)
+        self.assertEqual(payload["narrative"], NARRATIVE)
+        self.assertTrue(payload["narrative_at"])
+
+    def test_payload_rolls_up_over_live_nodes_only(self):
+        node = lambda ident, typ, parent, state="completed": {
+            "identifier": ident, "title": ident, "url": "u", "external": False, "state": state, "type": typ,
+            "parent": parent, "milestone": None, "blocked_by": [], "blocks": []}
+        export = {"project": {"name": "p", "milestones": []}, "cycles": [], "no_dependency": [], "nodes": [
+            node("A-1", "Feature", None), node("A-2", "Technical task", "A-1"),
+            node("A-3", "Technical task", "A-1", "canceled")]}
+        extras = {"resolved": True, "model": {"stages": [{"id": "main", "label": "Main", "branches": ["main"]}]},
+                  "delivery": {"A-2": {"level": "main", "partial": False, "prs": [self.merged_pr()]}}}
+        payload = project_report.build_payload(export, project_report.compute(export), extras)
+        feature = payload["nodes"]["A-1"]["delivery"]
+        self.assertEqual((feature["level"], feature["via"], feature["children"]), ("main", "children", ["A-2"]))   # A-3 is dropped
+
+    def test_render_html_fills_every_placeholder_and_round_trips_the_payload(self):
+        extras = {"resolved": True, "delivery": {"MS-1": {"level": "merged", "partial": False, "prs": [self.merged_pr()]}}}
+        payload = project_report.build_payload(self.export, self.report, extras)
+        html = project_report.render_html(payload, payload["delivery"]["model"], "Linear </script>")
+        for placeholder in ("__PAYLOAD__", "__TITLE__", "__LINEAR_SERVER__", "__DELIVERY_MODEL__"):
+            self.assertNotIn(placeholder, html)
+        self.assertTrue(html.startswith("<!doctype html>"))
+        back = self.payload_of(html)
+        self.assertIsNone(back["narrative"])
+        pr = back["nodes"]["MS-1"]["delivery"]["prs"][0]
+        self.assertEqual((pr["dest"], pr["branches"]), ("develop", {"develop": True, "main": True, "release": False}))
+        self.assertNotIn("Linear </script>", html)                       # the connector name cannot close the script tag
+
+    def test_template_guards_every_narrative_read_and_shows_the_branches(self):
+        html = project_report.TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("if (N) renderCompteRendu();", html)
+        self.assertIn("compte-rendu", html)
+        self.assertIn("(N && N.milestones)", html)
+        self.assertIn("p.branches", html)                                 # the delivery cell lists the branches set to true
+        self.assertNotIn("hors branches de déploiement", html)
+
+    def test_default_merged_label(self):
+        self.assertEqual(delivery.labels_of(delivery.default_model())["merged"], "Mergé, aucune étape atteinte")
+
+    def test_build_command_still_requires_a_narrative(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            project_report.main(["collect", "--from-json", str(FIXTURE), "--out", str(out)])
+            with self.assertRaises(FileNotFoundError):
+                project_report.main(["build", "--out", str(out)])
 
 
 if __name__ == "__main__":

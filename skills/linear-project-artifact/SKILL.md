@@ -230,7 +230,7 @@ A ticket's level is its **lowest** active PR (declined or superseded PRs are ign
 "prod" only when all its PRs are. A batch PR merged into `develop` and later carried to `main` is
 found by commit ancestry, not by the destination branch of the ticket's own PR. Made-up example:
 PR 395 merged into `develop` as `2244ece`; with stages `staging = [main]`, the ancestry check of
-`2244ece` against `main` fails, so the ticket stays "mergé hors branches de déploiement".
+`2244ece` against `main` fails, so the ticket stays "mergé, aucune étape atteinte".
 
 Limits: the answer is as of `collect` time (shown in the page, not live); tickets without an
 attached PR show `—`; a stage is a branch convention, not proof of a deployment, whose truth is
