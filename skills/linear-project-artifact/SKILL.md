@@ -62,17 +62,18 @@ the folder read-only, never put a key on a command line or in a chat.
 
 ```bash
 # 1. facts: one read of the project -> graph.json, report.json, extras.json (and project.svg, for you)
-#    Bitbucket credentials (BB_EMAIL, BB_TOKEN) are read from the mounted file; GitHub needs the
-#    `gh` CLI, logged in (GH_TOKEN or `gh auth login`). A provider that is not available is
+#    Bitbucket credentials (BB_EMAIL, BB_TOKEN) are read from the mounted file; GitHub uses the
+#    `gh` CLI when it is there, else GH_TOKEN through the REST API (no `gh` needed). A provider that is not available is
 #    reported once on stderr and its pull requests stay unresolved; with none available the
 #    delivery column is simply absent from the page. `--no-delivery` skips the lookup
 #    (`--no-bitbucket` is a deprecated alias). The delivery model (what "staging" and "prod"
 #    mean here) comes from --delivery-model FILE, --env NAME=BRANCH[@TAG], the atlas config
 #    (--config, `~/.config/linear-atlas/config.json`), or the
 #    `delivery` key of ./.linear.json; see "Delivery" below. Default: one stage, merged into main.
-#    Docker: the image needs `gh` (python:3.12-slim has none, so build or pick an image with it)
-#    and `-e GH_TOKEN` to pass the token; or run the same command with python3 on the host.
+#    Docker: `-e GH_TOKEN` is enough on python:3.12-slim (the REST runner needs no `gh`); or run the
+#    same command with python3 on the host. The atlas config is mounted read-only like the credentials.
 docker run --rm -v "$PWD":/work -v "$HOME/.config/linear":/root/.config/linear:ro \
+  -v "$HOME/.config/linear-atlas":/root/.config/linear-atlas:ro \
   -v "$HOME/.config/modelo-workspace/bitbucket":/root/.config/modelo-workspace/bitbucket:ro \
   -e GH_TOKEN -v "$PWD/linear-report":/out -w /work python:3.12-slim \
   python -I skills/linear-project-artifact/scripts/project_report.py collect \
@@ -318,7 +319,23 @@ a template this skill owns so the layout cannot drift. Provenance is carried by 
 itself (snapshot date, link to the Linear project, the command above). Move to the Data type
 only when a live, per-reader view is wanted.
 
+## Where the same page is served live
+
+`linear-atlas`'s local `serve` renders this page for a tracked project under **Livraison**
+(`/report?project=<slugId>`), resolving the delivery in the background of the daemon with this skill's
+`delivery.py` and keeping the result in its SQLite cache (tables `delivery_snapshot` and `pr_cache`; see
+the "Livraison view" section of `linear-atlas/SKILL.md`). The model is the same atlas-config entry that
+`collect` reads, so declaring it in the page's editor or in `~/.config/linear-atlas/config.json` serves both.
+The container is built by
+`linear-atlas/scripts/atlas-serve.sh`, which mounts the whole `skills/` directory so the daemon can import
+this skill's scripts.
+
 ## Known limits
+
+- The resolver reads at most 25 attachments per ticket (`attachments(first: 25)`) and a bounded window of
+  tags per repository (Bitbucket: the latest 100; GitHub: 100 per page, 30 candidates matching the glob);
+  beyond that a pull request or a release tag is not seen. The rule sentence under the overview describes
+  the model's stages and ignores per-repository overrides.
 
 - Live data needs the viewer's Linear connector; the analysis never refreshes by itself.
 - Delivery and the activity chart are snapshots of the last `collect`; live viewers keep them by
