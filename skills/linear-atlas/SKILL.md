@@ -162,6 +162,23 @@ The tables follow Linear's entities and association tables: `teams`, `users`, `w
 same dict as the live fetch, so the renderer cannot tell the difference (checked on a 216-issue project:
 identical issues, links, external issues and labels).
 
+#### The delivery job
+
+`scripts/delivery_job.py` resolves, in the background of `serve`, where each ticket's pull requests have
+landed (the `linear-project-artifact` resolver, with the project's saved model from the atlas config, else
+the one-branch default). One worker thread and a queue; a project is queued **at once** on its first open,
+on **Refresh** (`refresh=1`) and on a model save, then every `--delivery-interval` seconds (default 600; 0 =
+never by itself). The result is stored in `delivery_snapshot` (one row per project: `extras_json`, `revision`
++1 per stored run, `resolved_at`, `status` pending|ready|error, `error`, `warnings_json`); `pr_cache` keeps
+the immutable facts of merged PRs (destination, merge commit), while containment in the branches is
+re-checked every run. A provider that fails at runtime (a Bitbucket 401) keeps each of its PRs' previous
+entry, marked `stale` and listed in `warnings`, only when the previous snapshot used the same model hash;
+a provider never configured leaves its PRs `UNKNOWN`. A Linear failure, a malformed config or any other
+error is stored as `status=error` with the previous result kept, and the worker moves on. If the model is
+saved during a run, that run's result is dropped and the project re-run. Tokens never reach a column or a
+message. The HTTP layer calls `Handler.delivery.open_project(slug)`, `.model_saved(slug)` and
+`.snapshot(slug)`; the routes themselves are not part of this job.
+
 A project is read in full the first time you open it (**backfill**), then kept fresh by a **differential
 pull** every `--sync-interval` seconds (default 60): the issues updated since a per-team watermark, archived
 ones included. The watermark is the highest server `updatedAt` seen, never the local clock; the pull
@@ -655,7 +672,7 @@ For the MCP server set `LW_BIN=D:/path/to/scripts/watchers-docker/lw.cmd` (forwa
 against a live project** (2026-11-09; JSON export, `check`, legend and richer cards
 2026-11-10):
 
-- `scripts/linear_deps.py`, `scripts/linear_serve.py`, `scripts/linear_store.py`, `scripts/linear_sync.py`, `scripts/atlas_config.py`, `tests/linear_deps_test.py`,
+- `scripts/linear_deps.py`, `scripts/linear_serve.py`, `scripts/linear_store.py`, `scripts/linear_sync.py`, `scripts/atlas_config.py`, `scripts/delivery_job.py`, `tests/linear_deps_test.py`,
   `tests/run-linear-deps-in-docker.sh`, four made-up fixtures, one sample SVG.
 - 51 tests in Docker. The upstream chains: direct and transitive blockers, outside
   blockers only when drawn, a cycle that ends without listing the issue itself, the

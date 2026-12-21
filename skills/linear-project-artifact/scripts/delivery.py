@@ -600,10 +600,11 @@ def rollup(nodes, deliveries, model):
     return {ident: resolve_one(ident) for ident in nodes}
 
 
-def fetch_extras(linear_deps, workspace, slug):
-    """Per issue of the project: its attachment urls and its lifecycle timestamps (one paged read)."""
+def fetch_extras(linear_deps, workspace, slug, api_url=None):
+    """Per issue of the project: its attachment urls and its lifecycle timestamps (one paged read).
+    `api_url` overrides the Linear endpoint (the serve daemon's --api-url)."""
     key = linear_deps.api_key(workspace)
-    api = linear_deps.API_URL
+    api = api_url or linear_deps.API_URL
     nodes = linear_deps.gql(api, key, linear_deps.QUERY_PROJECT_BY_FILTER, {"slug": slug})["projects"]["nodes"]
     project = nodes[0] if nodes else linear_deps.gql(api, key, linear_deps.QUERY_PROJECT_BY_ID, {"id": slug}).get("project")
     if project is None:

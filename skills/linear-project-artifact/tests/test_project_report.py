@@ -523,6 +523,36 @@ class RollupTest(unittest.TestCase):
             self.assertEqual(payload["nodes"]["A-3"]["delivery"]["level"], "none")
 
 
+class FetchExtrasTest(unittest.TestCase):
+    """`fetch_extras(..., api_url=...)`: the serve daemon reads Linear through its own --api-url."""
+
+    class FakeLinear:
+        API_URL = "https://default.example/graphql"
+        QUERY_PROJECT_BY_FILTER, QUERY_PROJECT_BY_ID = "by-filter", "by-id"
+
+        def __init__(self):
+            self.urls = []
+
+        def api_key(self, workspace=None):
+            return "fake-key"
+
+        def gql(self, api, key, query, variables):
+            self.urls.append(api)
+            if query == "by-filter":
+                return {"projects": {"nodes": [{"id": "pid"}]}}
+            return {"project": {"issues": {"pageInfo": {"hasNextPage": False}, "nodes": [
+                {"identifier": "A-1", "attachments": {"nodes": [{"url": "https://github.com/o/r/pull/1"}]}}]}}}
+
+    def test_api_url_is_used_when_given_and_the_default_otherwise(self):
+        fake = self.FakeLinear()
+        out = delivery.fetch_extras(fake, "ws", "slug", api_url="http://127.0.0.1:9/graphql")
+        self.assertEqual(out["A-1"]["attachments"], ["https://github.com/o/r/pull/1"])
+        self.assertEqual(set(fake.urls), {"http://127.0.0.1:9/graphql"})
+        fake = self.FakeLinear()
+        delivery.fetch_extras(fake, "ws", "slug")
+        self.assertEqual(set(fake.urls), {self.FakeLinear.API_URL})
+
+
 class BitbucketProviderTest(unittest.TestCase):
     """Bitbucket.get without the network: urlopen is replaced, the secret never appears in an error."""
     TOKEN = "s3cret-token"

@@ -160,6 +160,15 @@ class ProjectCache:
         return data
 
 
+def chain_refresh(jobs, backfill):
+    """The page's Refresh also queues the project's delivery run, first: a failing Linear re-read (SystemExit)
+    must not keep the delivery job from being queued."""
+    def on_refresh(slug):
+        jobs.refresh(slug)
+        backfill(slug)
+    return on_refresh
+
+
 def render_filtered(data, workspace, milestones, labels, hide_isolated, show_external, neighbors=False,
                     priorities=None, states=None, expand=()):
     shown = filter_data(data, milestones, labels, neighbors, priorities, states, expand)
@@ -185,6 +194,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     workspace = None
     allowed_hosts = ()
     sync_info = None   # slug -> {"synced_at", "last_full_at", "error"}; set when the cache is on
+    delivery = None    # the delivery_job.DeliveryJobs of this serve (open_project / model_saved / snapshot); None with --no-db
 
     def log_message(self, fmt, *args):
         pass
@@ -276,6 +286,9 @@ def serve_main(argv):
                     help="differential pull period (default 60; 0 = no background pull, Refresh still works)")
     ap.add_argument("--full-every", type=int, default=30, metavar="N",
                     help="every N-th pull re-reads each tracked project in full (default 30; 0 = never)")
+    ap.add_argument("--delivery-interval", type=int, default=600, metavar="SECONDS",
+                    help="how often an opened project's delivery is resolved again in the background (default 600; "
+                         "0 = only on first open, Refresh and model save)")
     ap.add_argument("--config", metavar="PATH",
                     help="atlas config file holding each project's delivery model (default $LINEAR_ATLAS_CONFIG, "
                          "else %s)" % atlas_config.DEFAULT_PATH)
@@ -292,6 +305,7 @@ def serve_main(argv):
     if not args.no_db:
         import linear_store
         import linear_sync
+        import delivery_job
         store = linear_store.Store(args.db)
         PIN_STORE = store
     workspace = args.workspace
@@ -302,13 +316,18 @@ def serve_main(argv):
         Handler.cache = ProjectCache(args.api_url)
     else:
         syncer = linear_sync.Syncer(store, args.api_url, args.sync_interval, args.full_every)
+        jobs = delivery_job.DeliveryJobs(store, api_url=args.api_url, workspace=ld.ACTIVE_WORKSPACE,
+                                         interval=args.delivery_interval, config_path=Handler.config_path)
         Handler.cache = ProjectCache(
             args.api_url, ttl=5,
             fetch=lambda slug: (syncer.ensure(slug), store.project_dict(slug))[1],
-            on_refresh=syncer.backfill)
+            on_refresh=chain_refresh(jobs, syncer.backfill))
         Handler.sync_info = staticmethod(lambda slug: sync_info(store, slug))
+        Handler.delivery = jobs
         syncer.start()
-        print("linear_deps serve: cache %s, pull every %ss" % (args.db, args.sync_interval or "never"))
+        jobs.start()
+        print("linear_deps serve: cache %s, pull every %ss, delivery every %ss"
+              % (args.db, args.sync_interval or "never", args.delivery_interval or "never"))
     Handler.workspace = workspace
     Handler.allowed_hosts = tuple("%s:%d" % (h, args.port) for h in ("localhost", "127.0.0.1", "[::1]"))
     srv = http.server.ThreadingHTTPServer((args.host, args.port), Handler)
