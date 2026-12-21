@@ -34,6 +34,7 @@ TEMPLATE = SKILL_DIR / "templates" / "project-dashboard.html"
 sys.path.insert(0, str(LINEAR_ATLAS_SCRIPTS))  # `python -I` drops the script directory from sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import atlas_config  # noqa: E402
 import delivery  # noqa: E402
 import linear_deps  # noqa: E402  (imported after the path is set)
 
@@ -132,8 +133,19 @@ def parse_envs(items):
     return {"stages": stages}
 
 
+def atlas_delivery(args):
+    """The model the atlas config holds for this project, or None: no project URL, no `config` attribute
+    (a caller that never offered the flag), no file, or no entry for the URL's slugId. Raises ConfigError."""
+    url = getattr(args, "project_url", None)
+    if not url or not hasattr(args, "config"):
+        return None
+    slug = linear_deps.parse_project_url(url)[1]
+    return atlas_config.get_delivery(slug, atlas_config.config_path(args.config))
+
+
 def load_model(args):
-    """The delivery model, by precedence: --delivery-model FILE, --env, `delivery` in ./.linear.json, the default.
+    """The delivery model, by precedence: --delivery-model FILE, --env, the atlas config for the URL's
+    project (--config, $LINEAR_ATLAS_CONFIG or ~/.config/linear-atlas/config.json), `delivery` in ./.linear.json, the default.
 
     A file given to --delivery-model may be the model itself or a JSON object holding it under `delivery`
     (so the repository's .linear.json works as is, and so does the model read back from a published page).
@@ -143,8 +155,15 @@ def load_model(args):
         raw, where = json.loads(Path(args.delivery_model).read_text(encoding="utf-8")), args.delivery_model
     elif args.env:
         raw, where = parse_envs(args.env), "--env"
-    elif Path(".linear.json").is_file():
-        raw, where = json.loads(Path(".linear.json").read_text(encoding="utf-8")), ".linear.json"
+    else:
+        try:
+            raw = atlas_delivery(args)
+        except atlas_config.ConfigError as exc:
+            raise SystemExit("error: %s" % exc)
+        if raw is not None:
+            where = "atlas config"
+        elif Path(".linear.json").is_file():
+            raw, where = json.loads(Path(".linear.json").read_text(encoding="utf-8")), ".linear.json"
     if isinstance(raw, dict) and isinstance(raw.get("delivery"), dict):
         raw = raw["delivery"]
     elif where == ".linear.json":
@@ -290,6 +309,7 @@ def main(argv=None):
     c.add_argument("--out", default="linear-report")
     c.add_argument("--delivery-model", metavar="FILE", help="delivery model JSON (or an object with a `delivery` key, e.g. .linear.json)")
     c.add_argument("--env", action="append", metavar="LEVEL=BRANCH", help="one stage, lowest first, free name: NAME=BRANCH[,BRANCH][@TAGGLOB]; repeatable")
+    c.add_argument("--config", metavar="PATH", help="atlas config file holding the project's delivery model (default $LINEAR_ATLAS_CONFIG, else ~/.config/linear-atlas/config.json)")
     c.add_argument("--no-delivery", action="store_true", help="skip the delivery lookup (pull requests are not resolved)")
     c.add_argument("--no-bitbucket", dest="no_delivery", action="store_true", help=argparse.SUPPRESS)  # deprecated alias
     c.add_argument("--bitbucket-creds", metavar="FILE", help="KEY=VALUE file with BB_EMAIL and BB_TOKEN (default ~/.config/modelo-workspace/bitbucket); GitHub uses the `gh` login")

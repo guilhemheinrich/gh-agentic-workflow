@@ -128,6 +128,22 @@ docker run --rm -e LINEAR_API_KEY -p 127.0.0.1:4420:4420 \
 open http://localhost:4420
 ```
 
+`--config PATH` (default `$LINEAR_ATLAS_CONFIG`, else `~/.config/linear-atlas/config.json`) names the
+**atlas config**, the one file where a project declares its delivery model; `project_report.py collect` reads
+the same file (it also takes `--config`). Format, keyed by the project's slugId (made-up example):
+
+```json
+{"format": "linear-atlas-config/1",
+ "projects": {"484d7fc79130": {"delivery": {"format": "delivery-model/1", "stages": [
+   {"id": "staging", "label": "En staging", "branches": ["develop", "main"]},
+   {"id": "prod", "label": "En prod", "branches": ["main"], "tag": "v*"}]}}}}
+```
+
+It is a config file, not a table of the SQLite cache: the cache is disposable, this is not. Reading never
+writes and takes no lock, so the file can sit on a `:ro` mount; writing (`atlas_config.set_delivery`) locks,
+re-reads, writes a temp file next to it and renames it (mode 0644). A file that does not parse is reported
+(`ConfigError`) and never overwritten.
+
 The key never leaves the process. `--host 0.0.0.0` is for inside the container only:
 the `-p 127.0.0.1:` mapping keeps the page on your machine, and the server refuses any
 `Host` header other than `localhost`, `127.0.0.1` or `[::1]` with its port.
