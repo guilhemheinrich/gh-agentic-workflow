@@ -1,0 +1,62 @@
+name: Package skills for Agensi
+
+# Agensi has no publish API: this workflow only builds and lints the ZIPs and
+# listing sheets. A human downloads the `agensi-packages` artifact and uploads
+# it by hand at the marketplace. No Agensi credential is used here.
+
+on:
+  pull_request:
+    paths:
+      - 'skills/**'
+      - 'agensi/**'
+      - 'scripts/agensi-pack/**'
+      - 'asset-registry.yml'
+      - '.github/workflows/publish-agensi.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'skills/**'
+      - 'agensi/**'
+      - 'scripts/agensi-pack/**'
+      - 'asset-registry.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: publish-agensi-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run packager tests
+        run: npm run test:agensi
+
+      # Exits non-zero on any lint error, which fails the PR.
+      - name: Build and lint packages
+        run: node scripts/agensi-pack/build.mjs --out dist-agensi
+
+      - name: Job summary
+        if: always()
+        run: node scripts/agensi-pack/summary.mjs dist-agensi >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload packages
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agensi-packages
+          path: dist-agensi/
+          retention-days: 90
+          if-no-files-found: error
