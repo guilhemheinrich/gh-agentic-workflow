@@ -217,10 +217,28 @@ found by commit ancestry, not by the destination branch of the ticket's own PR. 
 PR 395 merged into `develop` as `2244ece`; with stages `staging = [main]`, the ancestry check of
 `2244ece` against `main` fails, so the ticket stays "mergé hors branches de déploiement".
 
-Limits: the answer is as of `collect` time (shown in the page, not live); tickets without an
-attached PR show `—`; a stage is a branch convention, not proof of a deployment, whose truth is
-the Argo sync the `watcher` MCP reads. A live in-browser check is not offered on purpose: the
-Bitbucket MCP has no ancestry call, only commit listings.
+Limits: the answer is as of `collect` time unless the viewer has the local forge MCP (next section);
+tickets without an attached PR show `—`; a stage is a branch convention, not proof of a deployment,
+whose truth is the Argo sync the `watcher` MCP reads.
+
+## Origins and the live delivery layer (local forge MCP)
+
+The page carries **origins**: the repositories it may ask a viewer's local forge MCP about, as
+`{"owner/repo": {"key", "kind", "url"}}` (`key` is the forge key: `WS/REPO`, `github:OWNER/REPO`).
+`collect` derives them from the attached PR URLs (a project spanning several repositories gets all of
+them) and adds the declared ones: the model's `"origins": ["owner/repo", "github:o/r", "https://…"]`,
+or `collect --origin REPO` (repeatable). They land in `extras.json`, in `payload.origins` and in
+`<script type="application/json" id="origins">` (read it back like `delivery-model` on a refresh with no
+config). **Never a disk path**: the MCP finds the clone whose `origin` matches.
+
+On **Rafraîchir** (and on open), if `claude.use('mcp')` serves `host:forge`
+([`forge-mcp`](../forge-mcp/SKILL.md), registered in Claude Desktop), the page fires **one**
+`forge_delivery({prs, model})` call **before** awaiting Linear (the app runs only the first host call after
+a click), then reapplies the PR levels to the snapshot deliveries and rebuilds the ticket and parent levels
+like `build` does. A PR the MCP could not place (no local clone, forge error) keeps its snapshot level, and
+the overview line says so, with how old the clones' last fetch is. Without the MCP, with an error or an
+unapproved access, the page keeps the snapshot and says why: this is the fallback and it is the previous
+behaviour. `build --forge-server NAME` sets the server name (default `host:forge`).
 
 ## The judgment: `narrative.json`
 
@@ -272,7 +290,8 @@ when the viewer's own Linear connector is usable. No token is ever in the page.
   shows without its group.
 - **Declare before publishing** (a first publish of the code is refused without it): after
   `read_declaration`, `declare_capabilities` with
-  `{"mcp": {"servers": [{"server": "Linear", "tools": ["list_issues"]}]}}`, then publish.
+  `{"mcp": {"servers": [{"server": "Linear", "tools": ["list_issues"]}, {"server": "host:forge", "tools": ["forge_delivery"]}]}}`,
+  then publish. Without the `host:forge` entry the page still works (Linear live only).
   `build --linear-server NAME` sets the connector display name the page calls (default
   `Linear`, as `list_connectors` shows it).
 - Each viewer needs the Linear connector connected in their claude.ai and the access approval
@@ -307,7 +326,9 @@ only when a live, per-reader view is wanted.
 
 - Live data needs the viewer's Linear connector; the analysis never refreshes by itself.
 - Delivery and the activity chart are snapshots of the last `collect`; live viewers keep them by
-  ticket id, a ticket new since then shows no delivery.
+  ticket id, a ticket new since then shows no delivery. With the local forge MCP the delivery is
+  recomputed on the viewer's clones at each click, only for the PRs known at build time and the
+  repositories they have cloned under `FORGE_CLONE_ROOTS`.
 - Live new milestones are appended after the snapshot's order; milestone sentences exist only
   for those present at build time.
 - Many long milestone names make the tab strip scroll sideways.

@@ -379,5 +379,52 @@ class GitHubProviderTest(unittest.TestCase):
         self.assertEqual((res["level"], res["note"]), (None, "provider unavailable"))
 
 
+class OriginsTest(unittest.TestCase):
+    """The page carries the repositories it may ask the viewer's forge MCP about (never a disk path)."""
+
+    def test_origins_come_from_attached_prs_and_declared_origins(self):
+        model = delivery.normalize_model({"origins": ["github:acme/lib", "https://bitbucket.org/ws/extra.git", "ws/other"]})
+        out = delivery.origins_of(model, {"A-1": [pr(3), gh(7)], "A-2": [pr(4), "https://example.com/not-a-pr"]})
+        self.assertEqual(sorted(out), ["acme/app", "acme/lib", "ws/extra", "ws/other", "ws/repo"])   # one entry per repo
+        self.assertEqual(out["ws/repo"], {"key": "ws/repo", "kind": "bitbucket", "url": "https://bitbucket.org/ws/repo"})
+        self.assertEqual(out["acme/app"]["key"], "github:acme/app")
+        self.assertEqual(out["acme/lib"]["url"], "https://github.com/acme/lib")
+        self.assertNotIn("/Users", json.dumps(out))
+
+    def test_declared_origin_never_removes_or_overrides_an_attached_one(self):
+        model = delivery.normalize_model({"origins": ["ws/repo"]})
+        self.assertEqual(len(delivery.origins_of(model, {"A-1": [pr(1)]})), 1)
+
+    def test_a_bad_origin_is_refused_with_the_expected_shapes(self):
+        with self.assertRaises(ValueError) as ctx:
+            delivery.normalize_model({"origins": ["not a repo"]})
+        self.assertIn("owner/repo", str(ctx.exception))
+
+    def test_origin_flag_adds_to_the_model_origins(self):
+        args = project_report.argparse.Namespace(delivery_model=None, env=["staging=staging"], origin=["ws/extra", "github:a/b"])
+        self.assertEqual(project_report.load_model(args)["origins"], ["ws/extra", "github:a/b"])
+
+    def test_collect_then_build_embed_origins_twice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            fixture = Path(__file__).resolve().parents[2] / "linear-atlas" / "tests" / "fixtures" / "linear-deps-milestones.json"
+            extras = {"M-1": {"attachments": [pr(5), gh(9)]}}
+            (out / "x.json").write_text(json.dumps(extras), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(project_report.main(["collect", "--from-json", str(fixture), "--out", str(out), "--extras-json",
+                                                      str(out / "x.json"), "--no-delivery"]), 0)
+            written = json.loads((out / "extras.json").read_text(encoding="utf-8"))
+            self.assertEqual(sorted(written["origins"]), ["acme/app", "ws/repo"])
+            rep = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            (out / "narrative.json").write_text(json.dumps({"status": "on_track", "headline": "ok"}), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(project_report.main(["build", "--out", str(out)]), 0)
+            html = (out / "report.html").read_text(encoding="utf-8")
+            self.assertIn('<script type="application/json" id="origins">{"acme/app"', html)
+            self.assertIn('"forge_server": "host:forge"', html)
+            self.assertNotIn("__ORIGINS__", html)
+            self.assertTrue(rep["delivery"]["origins"])
+
+
 if __name__ == "__main__":
     unittest.main()

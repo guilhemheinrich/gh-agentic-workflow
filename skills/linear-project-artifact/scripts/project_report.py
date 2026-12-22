@@ -149,6 +149,8 @@ def load_model(args):
         raw = raw["delivery"]
     elif where == ".linear.json":
         raw = None                                  # a .linear.json without a delivery key says nothing
+    if getattr(args, "origin", None):               # --origin adds repositories to those the PRs already reveal
+        raw = dict(raw or {}, origins=list((raw or {}).get("origins") or []) + list(args.origin))
     try:
         return delivery.normalize_model(raw)
     except ValueError as exc:
@@ -174,7 +176,9 @@ def collect_extras(args, workspace, data, report):
               "delivery not resolved", file=sys.stderr)
     counts = Counter(l["level"] for l in levels.values())
     report["delivery"] = {"resolved": resolved, "model": model, "by_level": dict(counts)}
-    return {"resolved": resolved, "model": model, "delivery": levels,
+    origins = delivery.origins_of(model, delivery.attachments_of(raw))
+    report["delivery"]["origins"] = sorted(origins)
+    return {"resolved": resolved, "model": model, "origins": origins, "delivery": levels,
             "activity": delivery.activity(raw), "resolved_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="minutes")}
 
 
@@ -266,14 +270,16 @@ def build(args):
                "narrative_at": stamp,
                "delivery": {"resolved": bool(extras.get("resolved")), "model": model,
                             "labels": delivery.labels_of(model), "resolved_at": extras.get("resolved_at")},
+               "origins": extras.get("origins") or {}, "forge_server": args.forge_server,
                "activity": extras.get("activity", [])}
     blob = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     html = TEMPLATE.read_text(encoding="utf-8")
-    if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__TITLE__", "__LINEAR_SERVER__", "__DELIVERY_MODEL__")):
+    if any(html.count(k) != 1 for k in ("__PAYLOAD__", "__TITLE__", "__LINEAR_SERVER__", "__DELIVERY_MODEL__", "__ORIGINS__")):
         raise SystemExit("error: template placeholders missing")
     title = report["project"].replace("&", "&amp;").replace("<", "&lt;")
     model_blob = json.dumps(model, ensure_ascii=False).replace("</", "<\\/")
     html = html.replace("__TITLE__", title).replace("__PAYLOAD__", blob).replace("__DELIVERY_MODEL__", model_blob)
+    html = html.replace("__ORIGINS__", json.dumps(payload["origins"], ensure_ascii=False).replace("</", "<\\/"))
     html = html.replace("__LINEAR_SERVER__", json.dumps(args.linear_server)[1:-1])
     write(out / "report.html", html)
     print("wrote " + str(out / "report.html"))
@@ -290,6 +296,7 @@ def main(argv=None):
     c.add_argument("--out", default="linear-report")
     c.add_argument("--delivery-model", metavar="FILE", help="delivery model JSON (or an object with a `delivery` key, e.g. .linear.json)")
     c.add_argument("--env", action="append", metavar="LEVEL=BRANCH", help="one stage, lowest first, free name: NAME=BRANCH[,BRANCH][@TAGGLOB]; repeatable")
+    c.add_argument("--origin", action="append", metavar="REPO", help="add a repository the page may ask the forge MCP about (`owner/repo`, `github:owner/repo` or its URL); repeatable. Repositories of the attached PRs are always included")
     c.add_argument("--no-delivery", action="store_true", help="skip the delivery lookup (pull requests are not resolved)")
     c.add_argument("--no-bitbucket", dest="no_delivery", action="store_true", help=argparse.SUPPRESS)  # deprecated alias
     c.add_argument("--bitbucket-creds", metavar="FILE", help="KEY=VALUE file with BB_EMAIL and BB_TOKEN (default ~/.config/modelo-workspace/bitbucket); GitHub uses the `gh` login")
@@ -298,6 +305,7 @@ def main(argv=None):
     b = sub.add_parser("build")
     b.add_argument("--out", default="linear-report")
     b.add_argument("--linear-server", default="Linear", help="display name of the viewer's Linear connector (live layer)")
+    b.add_argument("--forge-server", default="host:forge", help="name of the viewer's local forge MCP (live delivery layer)")
     b.add_argument("--narrative", metavar="FILE", help="default: OUT/narrative.json")
     b.set_defaults(fn=build)
     args = ap.parse_args(argv)
