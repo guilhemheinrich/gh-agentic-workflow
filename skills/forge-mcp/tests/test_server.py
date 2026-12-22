@@ -32,7 +32,7 @@ class ServerTest(unittest.TestCase):
         r = session([])
         self.assertEqual(r[0]["serverInfo"]["name"], "forge")
         self.assertEqual(sorted(t["name"] for t in r[1]["tools"]),
-                         ["forge_is_ancestor", "forge_pr_for_branch", "forge_pr_status", "forge_repo_from_remote"])
+                         ["forge_delivery", "forge_is_ancestor", "forge_pr_for_branch", "forge_pr_status", "forge_repo_from_remote"])
 
     def test_local_git_tools_and_errors(self):
         with tempfile.TemporaryDirectory() as d:
@@ -67,6 +67,17 @@ class ServerTest(unittest.TestCase):
                         ("forge_pr_status", 8)]:
             self.assertEqual(v(tool, out[i]), [], (tool, out[i]))
         self.assertFalse(any(r[i]["isError"] for i in range(2, 11)))  # forge failures are data
+
+
+    def test_delivery_tool_validates_input_and_reports_failures_as_data(self):
+        r = session([("forge_delivery", {"prs": [], "model": {}}),
+                     ("forge_delivery", {"prs": [{"repo": "gitlab:g/r", "id": 1}],
+                                         "model": {"stages": [{"id": "s", "branches": ["main"]}]}, "fetch": False})])
+        bad, unknown_host = payload(r[2]), payload(r[3])
+        self.assertEqual(bad["error"]["code"], "bad_input")
+        self.assertTrue(unknown_host["ok"])                       # a PR it cannot read is data, not a crash
+        self.assertIsNone(unknown_host["prs"][0]["level"])
+        self.assertEqual(v("forge_delivery", unknown_host), [])
 
 
 if __name__ == "__main__":

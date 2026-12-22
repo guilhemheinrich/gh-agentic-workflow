@@ -97,6 +97,23 @@ def t_is_ancestor(a: dict) -> dict:
     return {"ancestor": p.returncode == 0, "commit": a["commit"], "ref": a["ref"]}
 
 
+def _key_of_url(url: str) -> "str | None":
+    for host in ("bitbucket", "github"):
+        key = provider(host).repo_from_url(url)
+        if key:
+            return key
+    return None
+
+
+def _status(repo: str, number: int) -> dict:
+    return provider(provider_of(repo)).pr_status(repo, number)
+
+
+def t_delivery(a: dict) -> dict:
+    import forge_delivery
+    return forge_delivery.compute(a, _status, forge_delivery.default_roots(), _key_of_url)
+
+
 def _s(d: str) -> dict:
     return {"type": "string", "description": d}
 
@@ -116,6 +133,13 @@ TOOLS = {
         "Is `commit` an ancestor of `ref` in the local clone at `repo_path` (git merge-base --is-ancestor)?",
         {"repo_path": _s("absolute path of a git clone"), "commit": _s("sha (short or full)"),
          "ref": _s("branch, tag or sha")}, ["repo_path", "commit", "ref"], t_is_ancestor),
+    "forge_delivery": (
+        "Delivery level of several pull requests at once (open, merged, or the highest stage of `model` whose "
+        "branches/tag contain the merge commit), resolved on the local clones matching each repo key. One call per click.",
+        {"prs": {"type": "array", "items": {"type": "object"}, "description": "[{repo: forge key, id: number}]"},
+         "model": {"type": "object", "description": "delivery model: stages [{id, branches, tag?}], repos overrides"},
+         "fetch": {"type": "boolean", "description": "fetch stale clones first (default true)"}},
+        ["prs", "model"], t_delivery),
 }
 
 
