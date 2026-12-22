@@ -17,9 +17,9 @@ description: >-
 ## Purpose
 
 Install and maintain the *Data-First & State Transitions* philosophy in a
-repository. The content to write lives in
-[references/data-first.md](references/data-first.md); the blank skeleton of
-`PHILOSOPHY.md` is [templates/PHILOSOPHY.skeleton.md](templates/PHILOSOPHY.skeleton.md).
+repository. It is one instance of the `project-philosophy` generator: the
+content to write lives in [references/data-first.md](references/data-first.md),
+the procedure to write, amend and reference `PHILOSOPHY.md` is that skill's.
 
 ## Core idea (summary)
 
@@ -63,32 +63,9 @@ repository. The content to write lives in
    (>= 12.17.0, `fromDrizzle` adapter) follow the `backend-and-data:drizzle-pg-boss` skill.
    Whatever the ORM cannot express is written in SQL in the migration.
 4. **Write** the content of [references/data-first.md](references/data-first.md)
-   into `PHILOSOPHY.md` (see "PHILOSOPHY.md procedure" below), filling
-   *Implementation decisions* with the choices from steps 2–3, or leaving
-   `to be decided` and reporting it.
-5. **Reference** `PHILOSOPHY.md` from the agent entry files.
-
-## PHILOSOPHY.md procedure
-
-`PHILOSOPHY.md` sits at the repo root and states what the project refuses to
-compromise on. Rules and skills say *how*; the philosophy says *what*.
-
-- **New file:** start from the skeleton template, then insert the content of
-  `references/data-first.md`.
-- **Existing file:** read it fully, then amend; never rewrite blindly. Keep the
-  skeleton's section order. Add a new philosophy as a new entry. If two
-  philosophies conflict, stop and ask which prevails, and record the
-  arbitration. Weakening or removing a principle needs an explicit human
-  decision and a row in the *Amendment log* (date, change, reason).
-- **Required decisions** (orchestrator, ORM) must appear in *Implementation
-  decisions*, filled in or `to be decided`; never silently absent.
-- **Entry points:** insert [templates/agent-entry-block.md](templates/agent-entry-block.md)
-  near the top of `AGENTS.md` and `CLAUDE.md`, replacing the block between the
-  `philosophy:start/end` markers if present. If `CLAUDE.md` only imports
-  `@AGENTS.md`, edit `AGENTS.md` only; if neither exists, create `AGENTS.md`
-  with the block and a `CLAUDE.md` containing `@AGENTS.md`.
-- **Verify:** `grep -l "philosophy:start" AGENTS.md CLAUDE.md` and
-  `grep -n "to be decided" PHILOSOPHY.md`; report every pending decision.
+   into `PHILOSOPHY.md` and reference it, following `project-philosophy`. Fill
+   *Implementation decisions* with the choices from steps 2–3, or leave
+   `to be decided` and report it.
 
 ## Writing a use case under this philosophy
 
@@ -122,5 +99,3 @@ Cite and use these alongside the philosophy:
 - An ORM abstraction that hides constraints, so the migration silently lacks
   them.
 - Specs written as forms or endpoints with no initial/final state.
-- Copying the philosophy into `AGENTS.md` instead of referencing it (copies
-  drift), or amending a principle to fit a violating feature without logging it.
