@@ -3,7 +3,7 @@ name: forge-mcp
 description: >-
   A local, read-only MCP server (`forge`, stdio, Python standard library) that answers the same four questions
   whatever the Git host — which repo is this clone, is there an open PR for this branch, what is the state/CI/conflict
-  of this PR, did this commit reach that branch — for Bitbucket Cloud and GitHub today (GitLab reserved). Built so a
+  of this PR, did this commit reach that branch, and (one batch call, `forge_delivery`) how far several PRs of several repos got — for Bitbucket Cloud and GitHub today (GitLab reserved). Built so a
   Claude Artifact (the Linear project-tracking page) can show live code progress through `host:forge`, and so agents
   stop depending on a remote forge MCP that lacks `is_ancestor`. Ships the neutral tool contract, one provider per host
   (Bitbucket REST on port 443, GitHub through `gh`), and a probe that measured how artifacts may call a local MCP. Use
@@ -14,7 +14,7 @@ description: >-
 
 # forge-mcp
 
-Additive: nothing in `pr-watch` or `linear-project-artifact` depends on it yet.
+Additive: nothing in `pr-watch` depends on it. `linear-project-artifact` uses `forge_delivery` as an optional live layer (the page falls back to its snapshot without it).
 
 ## Tools (contract: `references/contract.md`)
 
@@ -24,9 +24,26 @@ Additive: nothing in `pr-watch` or `linear-project-artifact` depends on it yet.
 | `forge_pr_for_branch` | the open PR of a source branch, or null |
 | `forge_pr_status` | state, head, merge commit, CI statuses, conflict |
 | `forge_is_ancestor` | `git merge-base --is-ancestor` in a local clone |
+| `forge_delivery` | batch: for several PRs of several repos, how far each got (open, merged, or the highest stage of a delivery model) |
 
 Every tool returns `{"ok": true, ...}` or `{"ok": false, "error": {"code", "message"}}`; forge failures are data,
 never protocol errors.
+
+## `forge_delivery`: one call per click, origins in, no paths
+
+The app lets only the **first** host tool call after a click run, so a page cannot loop over PRs. `forge_delivery`
+takes `{prs: [{repo: <forge key>, id}], model: {stages: [{id, branches, tag?}], repos?}, fetch?}` and answers
+`{prs: [{repo, id, state, level, commit?, note?}], clones: {<key>: {found, age_s, fetched, fetch_error?}}, at}`.
+
+- The page sends **origins** (repo keys carried in the artifact), never a disk path. The server finds the clone whose
+  `origin` matches, scanning `FORGE_CLONE_ROOTS` (`:`-separated, default `~/code:~/lab`, depth 3, linked worktrees
+  skipped).
+- Level: `open`; `merged` (merged, in no stage branch); else the highest stage whose `origin/<branch>` contains the merge
+  commit and, when the stage has a `tag` glob, a tag matching it contains it (`git tag --contains`). `null` = unknown
+  here (no clone, forge error, declined PR): the caller keeps its own value.
+- Freshness: a clone whose `FETCH_HEAD` is older than 10 min is fetched first (20 s cap, failure reported in `clones`,
+  never raised); `age_s` lets the page show how old the answer is. The Bitbucket remote must be reachable from the
+  machine (from the LAT office network use the port-443 `altssh` remote).
 
 ## Register it (Claude Desktop, then restart the app once)
 
@@ -57,7 +74,7 @@ Claude Code and other agents register the same command as a stdio MCP server.
 ## Tests
 
 ```bash
-for t in contract bitbucket github server; do python3 -I skills/forge-mcp/tests/test_$t.py; done
+for t in contract bitbucket github server delivery; do python3 -I skills/forge-mcp/tests/test_$t.py; done
 ```
 
 Real payloads live in `tests/fixtures/{bitbucket,github}-real/`. Add a host: write `providers/<host>.py`

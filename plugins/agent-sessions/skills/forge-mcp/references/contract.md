@@ -30,6 +30,7 @@ prints a credential.
 | `forge_pr_for_branch` | `repo` (key), `branch` | `pr`: `{number, state, title, url}` or `null` when no open PR |
 | `forge_pr_status` | `repo` (key), `pr` (number) | `pr` (below), `statuses[]`, `conflict` |
 | `forge_is_ancestor` | `repo_path` (absolute), `commit`, `ref` | `ancestor` (bool), `commit`, `ref` |
+| `forge_delivery` | `prs` (`[{repo, id}]`, 1 to 300), `model` (`{stages: [{id, branches, tag?}], repos?}`), `fetch` (default true) | `prs` (`[{repo, id, state, level, commit?, note?}]`), `clones` (`{key: {found, age_s?, fetched?}}`), `at` |
 
 `pr`: `{number, state, head, dest_branch, merge_commit, title, url}` with
 `state` in `OPEN | MERGED | DECLINED | SUPERSEDED` and `merge_commit` a sha or
@@ -40,6 +41,10 @@ prints a credential.
 `forge_is_ancestor` is local git (`git -C repo_path merge-base --is-ancestor`)
 and needs no provider: it is what turns "PR merged" into "commit reached
 staging/prod" for a clone the user already has.
+
+`forge_delivery` exists because a caller may run only one host tool call per click. `level` is `null`
+(unknown here), `open`, `merged`, or a stage id of `model`; clones are found from the repo key (no path in
+the input), `origin/<branch>` is tested after a bounded fetch of stale clones. See SKILL.md.
 
 ## 3. Provider interface (server side)
 

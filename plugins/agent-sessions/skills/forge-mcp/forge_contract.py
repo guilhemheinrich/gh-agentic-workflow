@@ -49,6 +49,16 @@ def validate_tool_output(tool: str, out: dict) -> list[str]:
         return ["ok must be true or false"]
     if tool == "forge_repo_from_remote":
         return [] if isinstance(out.get("repo"), str) else ["repo missing"]
+    if tool == "forge_delivery":
+        errs = []
+        for p in out.get("prs") or []:
+            if not {"repo", "id", "level"} <= p.keys():
+                errs.append("each pr needs repo, id, level")
+            elif p["level"] is not None and not isinstance(p["level"], str):
+                errs.append("level must be a string or null")
+        if not isinstance(out.get("clones"), dict):
+            errs.append("clones missing")
+        return errs or ([] if isinstance(out.get("prs"), list) else ["prs missing"])
     if tool == "forge_is_ancestor":
         return [] if isinstance(out.get("ancestor"), bool) else ["ancestor must be bool"]
     if tool == "forge_pr_for_branch":

@@ -99,6 +99,11 @@ def normalize_model(raw):
     if errors:
         raise ValueError("\n".join(errors))
     out = {"format": MODEL_FORMAT, "code_types": code_types, "untyped": untyped, "stages": clean}
+    origins = raw.get("origins")
+    if origins is not None:
+        if not (isinstance(origins, list) and all(isinstance(o, str) and parse_origin(o) for o in origins)):
+            raise ValueError("origins must be a list of `owner/repo`, `github:owner/repo` or repository URLs")
+        out["origins"] = origins
     repos = raw.get("repos")
     if repos is not None:
         if not isinstance(repos, dict):
@@ -187,6 +192,8 @@ class Provider:
     kind = ""
     url_re = None
     url_fmt = ""
+    forge_prefix = ""      # repo key prefix in the forge MCP ("" for Bitbucket `WS/REPO`, "github:" for GitHub)
+    web_fmt = ""           # repository web URL (owner, repo): the origin carried by the page
     unavailable_reason = "not available"
 
     @classmethod
@@ -224,6 +231,7 @@ class Bitbucket(Provider):
     kind = "bitbucket"
     url_re = re.compile(r"^https?://bitbucket\.org/([^/]+)/([^/]+)/pull-requests/(\d+)")
     url_fmt = "https://bitbucket.org/%s/%s/pull-requests/%d"
+    web_fmt = "https://bitbucket.org/%s/%s"
     unavailable_reason = "no credentials (BB_EMAIL, BB_TOKEN)"
     API = "https://api.bitbucket.org/2.0"
 
@@ -342,6 +350,8 @@ class GitHub(Provider):
     kind = "github"
     url_re = re.compile(r"^https?://github\.com/([^/]+)/([^/]+)/pull/(\d+)")
     url_fmt = "https://github.com/%s/%s/pull/%d"
+    forge_prefix = "github:"
+    web_fmt = "https://github.com/%s/%s"
     unavailable_reason = "neither `gh` on PATH nor GH_TOKEN set, or not authenticated (gh auth login, GH_TOKEN)"
     AUTH_HINTS = ("gh auth login", "GH_TOKEN", "GITHUB_TOKEN", "HTTP 401", "authentication")
 
@@ -411,6 +421,43 @@ def parse_pr_url(url):
         if m:
             return (cls.kind, m.group(1), m.group(2), int(m.group(3)))
     return None
+
+
+def parse_origin(text):
+    """(kind, owner, repo) of a declared origin: `owner/repo` (Bitbucket), `github:owner/repo`, or a repository /
+    pull request URL a registered provider recognises; None when it is none of these."""
+    text = (text or "").strip()
+    for cls in PROVIDER_CLASSES:
+        m = re.match(r"^https?://%s/([^/]+)/([^/#?]+?)(?:\.git)?(?:[/#?].*)?$" % re.escape(cls.web_fmt.split("/")[2]), text)
+        if m:
+            return (cls.kind, m.group(1), m.group(2))
+        if cls.forge_prefix and text.startswith(cls.forge_prefix):
+            m = re.match(r"^([^/\s]+)/([^/\s]+)$", text[len(cls.forge_prefix):])
+            return (cls.kind, m.group(1), m.group(2)) if m else None
+    m = re.match(r"^([^/:\s]+)/([^/:\s]+)$", text)
+    return ("bitbucket", m.group(1), m.group(2)) if m else None
+
+
+def origins_of(model, attachments):
+    """{"owner/repo": {"key", "kind", "url"}} for every repository the page may ask the forge MCP about.
+
+    The origins are what a viewer's local forge MCP matches against its own clones: no disk path, no secret.
+    Sources: the PR URLs attached to the tickets, then the model's declared `origins` (they add; they never remove)."""
+    found = {}
+    for urls in attachments.values():
+        for u in urls:
+            p = parse_pr_url(u)
+            if p:
+                found["%s/%s" % p[1:3]] = p[:3]
+    for text in model.get("origins") or []:
+        p = parse_origin(text)
+        if p:
+            found.setdefault("%s/%s" % p[1:], p)
+    out = {}
+    for name, (kind, owner, repo) in sorted(found.items()):
+        cls = next(c for c in PROVIDER_CLASSES if c.kind == kind)
+        out[name] = {"key": "%s%s/%s" % (cls.forge_prefix, owner, repo), "kind": kind, "url": cls.web_fmt % (owner, repo)}
+    return out
 
 
 def pr_url(kind, owner, repo, number):

@@ -205,6 +205,7 @@ td.id { white-space: nowrap; }
 </main>
 
 <script type="application/json" id="delivery-model">__DELIVERY_MODEL__</script>
+<script type="application/json" id="origins">__ORIGINS__</script>
 <script type="application/json" id="payload">__PAYLOAD__</script>
 <script>
 (function () {
@@ -315,8 +316,8 @@ td.id { white-space: nowrap; }
     }).join(' ; ');
     document.getElementById('ov-src').textContent = DEL.resolved
       ? 'Livraison lue sur les dépôts Git le ' + new Date(DEL.resolved_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
-        + ' : ' + rule + '. Un ticket est livré quand toutes ses PR actives le sont ; un ticket sans PR propre prend le niveau le plus bas de ses sous-tickets de code (un sous-ticket de code sans PR le laisse non livré) ; non rafraîchie en live. Comptés : tickets de type '
-        + MODEL.code_types.join(', ') + ' et tout ticket ayant une PR ou des sous-tickets de code.'
+        + ' : ' + rule + '. Un ticket est livré quand toutes ses PR actives le sont ; un ticket sans PR propre prend le niveau le plus bas de ses sous-tickets de code (un sous-ticket de code sans PR le laisse non livré)' + (forgeOk() ? '' : ' ; non rafraîchie en live') + '. Comptés : tickets de type '
+        + MODEL.code_types.join(', ') + ' et tout ticket ayant une PR ou des sous-tickets de code.' + forgeNote()
       : 'Livraison non résolue dans cet instantané : aucun accès Git (Bitbucket, GitHub) au moment de la génération. Règle déclarée : ' + rule + '.';
   }
   function renderActivity() {
@@ -506,12 +507,82 @@ td.id { white-space: nowrap; }
   var mcp = null, busy = false;
   function badge(cls, txt) { var b = document.getElementById('live'); b.className = 'pill ' + cls; b.textContent = txt; }
   function hhmm(d) { return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
-  function payloadOf(res) {
+  function rawPayload(res) {
     var p = res && res.payload;
     if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { return null; } }
     if (p && p.structuredContent) p = p.structuredContent;
     if (p && Array.isArray(p.content) && p.content[0] && typeof p.content[0].text === 'string') { try { p = JSON.parse(p.content[0].text); } catch (e) { return null; } }
-    return p && Array.isArray(p.issues) ? p : null;
+    return p || null;
+  }
+  function payloadOf(res) { var p = rawPayload(res); return p && Array.isArray(p.issues) ? p : null; }
+
+  // ---- Forge layer: delivery recomputed on the viewer's own clones by their local forge MCP. ONE batch call per
+  // click, started before anything is awaited (the app only lets the first host call after a gesture run).
+  // The page carries origins (repo keys), never a disk path: the MCP finds the clone matching each origin.
+  var ORIGINS = P.origins || {}, FORGE = P.forge_server || 'host:forge', FORGE_STATE = null;
+  var LEVEL_ORDER = ['none', 'open', 'merged'].concat(STAGE_IDS);
+  var FWHY = { server_not_connected: 'MCP forge local non démarré', approval_required: 'accès au MCP forge à approuver',
+    not_in_manifest: 'MCP forge non déclaré', blocked_by_policy: 'bloqué par la politique', needs_reauth: 'MCP forge à reconnecter' };
+  function forgeOk() { return !!(FORGE_STATE && !FORGE_STATE.error); }
+  function forgeNote() {
+    if (!FORGE_STATE) return '';
+    if (FORGE_STATE.error) return ' Livraison : instantané conservé (' + (FWHY[FORGE_STATE.error] || FORGE_STATE.error) + ').';
+    var miss = Object.keys(FORGE_STATE.clones || {}).filter(function (k) { return !FORGE_STATE.clones[k].found; });
+    var ages = Object.keys(FORGE_STATE.clones || {}).map(function (k) { return FORGE_STATE.clones[k].age_s; }).filter(function (a) { return a != null; });
+    return ' Livraison recalculée à ' + hhmm(new Date(FORGE_STATE.at)) + ' sur vos clones locaux'
+      + (ages.length ? ' (dernier fetch il y a ' + Math.round(Math.max.apply(null, ages) / 60) + ' min au plus)' : '')
+      + (miss.length ? ' ; sans clone local, instantané conservé pour : ' + miss.join(', ') : '') + '.';
+  }
+  function forgeInput() {
+    var seen = {}, prs = [];
+    Object.keys(SNAP.nodes).forEach(function (id) {
+      var d = SNAP.nodes[id].delivery;
+      ((d && d.prs) || []).forEach(function (p) {
+        var o = ORIGINS[p.repo], k = p.repo + '#' + p.id;
+        if (o && !seen[k]) { seen[k] = 1; prs.push({ repo: o.key, id: p.id }); }
+      });
+    });
+    return prs;
+  }
+  async function forgeFetch() {
+    if (!DEL.resolved) return null;
+    var prs = forgeInput(); if (!prs.length) return null;
+    try {
+      var p = rawPayload(await mcp.callTool(FORGE, 'forge_delivery', { prs: prs, model: MODEL }, { cache: false }));
+      if (!p || p.ok !== true || !Array.isArray(p.prs)) return { error: (p && p.error && p.error.code) || 'bad_shape' };
+      return p;
+    } catch (e) { return { error: (e && e.code) || 'erreur' }; }
+  }
+  // Snapshot deliveries with the forge's PR levels applied (a PR the forge could not place keeps its snapshot level),
+  // then ticket levels rebuilt like the build does: lowest live PR; a parent without PR takes its code children's lowest.
+  function withForge(nodes, fd) {
+    var got = {}, memo = {};
+    fd.prs.forEach(function (r) { got[r.repo + '#' + r.id] = r; });
+    function rank(l) { var i = LEVEL_ORDER.indexOf(l); return i < 0 ? 0 : i; }
+    function lowest(base, levels) {
+      var rs = levels.map(rank), lo = Math.min.apply(null, rs);
+      return Object.assign({}, base, { level: LEVEL_ORDER[lo], partial: lo !== Math.max.apply(null, rs) });
+    }
+    function entry(id, trail) {
+      if (id in memo) return memo[id];
+      var base = (SNAP.nodes[id] || {}).delivery, out = null;
+      if (base && base.via === 'children') {
+        var kids = (base.children || []).filter(function (c) { return trail.indexOf(c) < 0; })
+          .map(function (c) { return entry(c, trail.concat(id)); }).filter(Boolean);
+        out = kids.length ? lowest(base, kids.map(function (k) { return k.level; })) : base;
+      } else if (base) {
+        var prs = (base.prs || []).map(function (p) {
+          var o = ORIGINS[p.repo], r = o && got[o.key + '#' + p.id];
+          if (!r) return p;
+          if (r.state === 'DECLINED' || r.state === 'SUPERSEDED') return Object.assign({}, p, { state: r.state, level: null });
+          return r.level ? Object.assign({}, p, { state: r.state, level: r.level, branches: null, stages: null }) : p;   // the snapshot's branch list no longer applies
+        });
+        var live = prs.filter(function (p) { return p.level; });
+        out = live.length ? lowest(Object.assign({}, base, { prs: prs }), live.map(function (p) { return p.level; })) : Object.assign({}, base, { prs: prs });
+      }
+      memo[id] = out; return out;
+    }
+    Object.keys(nodes).forEach(function (id) { var d = entry(id, []); if (d) nodes[id].delivery = d; });
   }
   function fromLive(i) {
     var type = null, labels = [];
@@ -535,7 +606,7 @@ td.id { white-space: nowrap; }
   var WHY = { needs_reauth: 'reconnecter Linear', server_not_connected: 'connecteur Linear absent', approval_required: 'accès à approuver',
     not_in_manifest: 'accès non déclaré', blocked_by_policy: 'bloqué par la politique', selection_required: 'choisir un compte Linear' };
   function snapshot(why) {
-    setNodes(SNAP.nodes); MS = SNAP.ms.slice();
+    setNodes(SNAP.nodes); MS = SNAP.ms.slice(); FORGE_STATE = null;
     badge('live-warn', 'Instantané · live indisponible' + (why ? ' (' + why + ')' : ''));
     setMeta('Instantané du ' + R.generated + ' · ' + R.totals.total + ' tickets');
     renderAll();
@@ -543,12 +614,16 @@ td.id { white-space: nowrap; }
   async function refresh() {
     if (!mcp || busy) return;
     busy = true; badge('live-off', 'Mise à jour…');
+    var forgeP = forgeFetch();            // first host call of the click: nothing is awaited before it
     try {
       var nodes;
       try { nodes = await fetchAll(); }
       catch (e) { if (e && e.code === 'server_unavailable') nodes = await fetchAll(); else throw e; }  // one retry, reads only
       var ms = SNAP.ms.slice();
       Object.keys(nodes).forEach(function (id) { var m = nodes[id].milestone || NO_MS; if (ms.indexOf(m) < 0) ms.push(m); });
+      var fd = await forgeP;
+      FORGE_STATE = fd;
+      if (fd && !fd.error) withForge(nodes, fd);
       setNodes(nodes); MS = ms;
       if (state.tab !== ALL && MS.indexOf(state.tab) < 0) state.tab = ALL;
       badge('live-on', 'Live · ' + hhmm(new Date()));
