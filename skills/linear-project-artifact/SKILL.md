@@ -62,16 +62,18 @@ the folder read-only, never put a key on a command line or in a chat.
 
 ```bash
 # 1. facts: one read of the project -> graph.json, report.json, extras.json (and project.svg, for you)
-#    Bitbucket credentials (BB_EMAIL, BB_TOKEN) are read from the mounted file; GitHub needs the
-#    `gh` CLI, logged in (GH_TOKEN or `gh auth login`). A provider that is not available is
+#    Bitbucket credentials (BB_EMAIL, BB_TOKEN) are read from the mounted file; GitHub uses the
+#    `gh` CLI when it is there, else GH_TOKEN through the REST API (no `gh` needed). A provider that is not available is
 #    reported once on stderr and its pull requests stay unresolved; with none available the
 #    delivery column is simply absent from the page. `--no-delivery` skips the lookup
 #    (`--no-bitbucket` is a deprecated alias). The delivery model (what "staging" and "prod"
-#    mean here) comes from --delivery-model FILE, --env NAME=BRANCH[@TAG], or the
+#    mean here) comes from --delivery-model FILE, --env NAME=BRANCH[@TAG], the atlas config
+#    (--config, `~/.config/linear-atlas/config.json`), or the
 #    `delivery` key of ./.linear.json; see "Delivery" below. Default: one stage, merged into main.
-#    Docker: the image needs `gh` (python:3.12-slim has none, so build or pick an image with it)
-#    and `-e GH_TOKEN` to pass the token; or run the same command with python3 on the host.
+#    Docker: `-e GH_TOKEN` is enough on python:3.12-slim (the REST runner needs no `gh`); or run the
+#    same command with python3 on the host. The atlas config is mounted read-only like the credentials.
 docker run --rm -v "$PWD":/work -v "$HOME/.config/linear":/root/.config/linear:ro \
+  -v "$HOME/.config/linear-atlas":/root/.config/linear-atlas:ro \
   -v "$HOME/.config/modelo-workspace/bitbucket":/root/.config/modelo-workspace/bitbucket:ro \
   -e GH_TOKEN -v "$PWD/linear-report":/out -w /work python:3.12-slim \
   python -I skills/linear-project-artifact/scripts/project_report.py collect \
@@ -181,7 +183,9 @@ Three real shapes, from the sentences users gave:
 ```
 
 **Where it is declared** (first hit wins): `--delivery-model FILE`, then `--env NAME=BRANCH[,BRANCH][@TAGGLOB]`
-(repeatable, lowest stage first, free names; e.g. `--env develop=develop --env staging=main --env 'prod=main@v*'`), then the `delivery` key of `./.linear.json`, then the default. It is
+(repeatable, lowest stage first, free names; e.g. `--env develop=develop --env staging=main --env 'prod=main@v*'`), then the **atlas config** entry of the URL's project (`--config PATH`, else `$LINEAR_ATLAS_CONFIG`, else
+`~/.config/linear-atlas/config.json`; see `linear-atlas/scripts/atlas_config.py`; skipped without a project URL), then the `delivery` key of `./.linear.json`, then the default.
+A config file that does not parse stops the run with `error:` and is never rewritten. It is
 written into `extras.json`, then into the page twice: in `payload.delivery.model` and in
 `<script type="application/json" id="delivery-model">`. **A refresh with no config reads it back
 from the published page** (that script tag) and passes it as `--delivery-model`, so a model is
@@ -191,6 +195,10 @@ Colours follow the depth from the **last** stage whatever it is called: last sta
 before cyan, then blue, then indigo; slate for merged elsewhere and raspberry for PR open. Not-delivered
 buckets (done without code, in progress, to do) keep Linear's colours.
 
+The model is validated by `delivery.normalize_model`: stage ids are free lowercase strings except `none`, `open`,
+`merged`, `done`, `started`, `todo` (reserved); a per-repository override (`repos`) may only set `branches`
+(non-empty list of strings) and `tag` (string) of an existing stage.
+
 `collect` lists the pull requests Linear attached to each ticket (Bitbucket or GitHub), then asks
 the provider matching each URL (read-only) whether it is merged, with which commit, and whether
 that commit is contained in the stage branches and in a matching tag. Providers:
@@ -198,12 +206,20 @@ that commit is contained in the stage branches and in a matching tag. Providers:
 | Provider | URL Linear attaches | Auth | Endpoints | Ancestry check |
 |---|---|---|---|---|
 | Bitbucket | `https://bitbucket.org/<ws>/<repo>/pull-requests/<n>` | `BB_EMAIL` + `BB_TOKEN` (env or `--bitbucket-creds` file) | REST `pullrequests/<n>`, `refs/tags`, `merge-base/<commit>..<branch>` | the merge base equals the commit; tag stage tests the **latest** matching tag only |
-| GitHub | `https://github.com/<owner>/<repo>/pull/<n>` | the `gh` CLI, already logged in (`GH_TOKEN` or `gh auth login`) | `gh api repos/<o>/<r>/pulls/<n>`, `.../tags?per_page=100`, `.../compare/<commit>...<branch>` | `compare` status is `ahead` or `identical`; tag stage accepts **any** matching tag (up to 30; the API does not order tags) |
+| GitHub | `https://github.com/<owner>/<repo>/pull/<n>` | the `gh` CLI, already logged in (`GH_TOKEN` or `gh auth login`); with no `gh` on PATH (the serve container) and `GH_TOKEN` set, the same endpoints are read from `https://api.github.com` with `Authorization: Bearer` (`github_api_runner`, stdlib urllib; redirects followed on the API host only) | `gh api repos/<o>/<r>/pulls/<n>`, `.../tags?per_page=100`, `.../compare/<commit>...<branch>` | `compare` status is `ahead` or `identical`; tag stage accepts **any** matching tag (up to 30; the API does not order tags) |
 
-A 404 or a failing call for one PR leaves it "UNKNOWN" (excluded from the level); a missing
-Bitbucket credential, a `gh` not on PATH or not logged in makes the **provider** unavailable: its
-PRs get no level (note "provider unavailable"), one warning goes to stderr, and the rest is still
-resolved.
+A 404 or a failing call for one PR leaves it "UNKNOWN" (excluded from the level). A provider that
+cannot be used is dropped for the run: its PRs get no level (note "provider unavailable"), one
+warning goes to stderr, and the other providers' PRs are still resolved. Two causes are kept apart
+(`Clients.not_configured` vs `Clients.failed`, and `unavailable` on each PR entry):
+`not_configured` (no Bitbucket credential, `gh` not on PATH) and `runtime_failure` (Bitbucket
+answering 401/403/429/5xx or unreachable, `gh` logged out: `ProviderUnavailable`).
+
+Each merged PR entry also says **which configured branch holds it**: `dest` (its target branch),
+`branches` `{branch: bool}` for every branch the (per-repo overridden) stages name, and `stages`
+`{stage_id: bool}`. Example with `staging = develop, main`, `prod = main`: a PR merged into
+`develop` reports `branches: {develop: true, main: false}`, `stages: {staging: true, prod: false}`.
+Open, declined, unreadable and merge-commit-less PRs carry no `branches`/`stages` (nothing measured).
 
 **Adding a provider** (GitLab…): subclass `Provider` in `scripts/delivery.py`, set `kind`, `url_re`
 (owner, repo, number) and `url_fmt`, implement `from_environment()` (an instance, or None when
@@ -215,7 +231,7 @@ A ticket's level is its **lowest** active PR (declined or superseded PRs are ign
 "prod" only when all its PRs are. A batch PR merged into `develop` and later carried to `main` is
 found by commit ancestry, not by the destination branch of the ticket's own PR. Made-up example:
 PR 395 merged into `develop` as `2244ece`; with stages `staging = [main]`, the ancestry check of
-`2244ece` against `main` fails, so the ticket stays "mergé hors branches de déploiement".
+`2244ece` against `main` fails, so the ticket stays "mergé, aucune étape atteinte".
 
 Limits: the answer is as of `collect` time unless the viewer has the local forge MCP (next section);
 tickets without an attached PR show `—`; a stage is a branch convention, not proof of a deployment,
@@ -322,7 +338,23 @@ a template this skill owns so the layout cannot drift. Provenance is carried by 
 itself (snapshot date, link to the Linear project, the command above). Move to the Data type
 only when a live, per-reader view is wanted.
 
+## Where the same page is served live
+
+`linear-atlas`'s local `serve` renders this page for a tracked project under **Livraison**
+(`/report?project=<slugId>`), resolving the delivery in the background of the daemon with this skill's
+`delivery.py` and keeping the result in its SQLite cache (tables `delivery_snapshot` and `pr_cache`; see
+the "Livraison view" section of `linear-atlas/SKILL.md`). The model is the same atlas-config entry that
+`collect` reads, so declaring it in the page's editor or in `~/.config/linear-atlas/config.json` serves both.
+The container is built by
+`linear-atlas/scripts/atlas-serve.sh`, which mounts the whole `skills/` directory so the daemon can import
+this skill's scripts.
+
 ## Known limits
+
+- The resolver reads at most 25 attachments per ticket (`attachments(first: 25)`) and a bounded window of
+  tags per repository (Bitbucket: the latest 100; GitHub: 100 per page, 30 candidates matching the glob);
+  beyond that a pull request or a release tag is not seen. The rule sentence under the overview describes
+  the model's stages and ignores per-repository overrides.
 
 - Live data needs the viewer's Linear connector; the analysis never refreshes by itself.
 - Delivery and the activity chart are snapshots of the last `collect`; live viewers keep them by

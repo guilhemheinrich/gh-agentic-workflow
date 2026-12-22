@@ -44,7 +44,7 @@ from pathlib import Path
 
 MODEL_FORMAT = "delivery-model/1"
 BASE_LEVELS = ("none", "open", "merged")                  # below every stage, lowest first
-BASE_LABELS = {"none": "Sans PR", "open": "PR ouverte (code pas mergé)", "merged": "Mergé hors branches de déploiement"}
+BASE_LABELS = {"none": "Sans PR", "open": "PR ouverte (code pas mergé)", "merged": "Mergé, aucune étape atteinte"}
 CODE_TYPES = ("Technical task", "Feature", "Bug", "Improvement")   # a Question or a Proof never merges code
 MAX_STAGES = 4
 STAGE_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")
@@ -62,6 +62,10 @@ def normalize_model(raw):
         return default_model()
     if not isinstance(raw, dict):
         raise ValueError("the delivery model must be a JSON object")
+    # Ids a stage may not take: the fixed levels, plus the template's own not-delivered buckets
+    # (a stage called "done" would collide with "done without code").
+    reserved = BASE_LEVELS + ("done", "started", "todo")
+    override_keys = ("branches", "tag")                  # what a per-repository override may change
     errors, base = [], default_model()
     code_types = raw.get("code_types", base["code_types"])
     if not (isinstance(code_types, list) and all(isinstance(t, str) and t for t in code_types)):
@@ -80,9 +84,11 @@ def normalize_model(raw):
             errors.append("%s must be an object" % where)
             continue
         sid, label, branches, tag = st.get("id"), st.get("label"), st.get("branches"), st.get("tag")
-        if not (isinstance(sid, str) and STAGE_ID_RE.match(sid)) or sid in BASE_LEVELS or sid in seen:
-            errors.append("%s.id must be unique, lowercase [a-z0-9_-] and not none/open/merged" % where)
-        seen.add(sid)
+        if not (isinstance(sid, str) and STAGE_ID_RE.match(sid)) or sid in reserved or sid in seen:
+            errors.append("%s.id must be a unique string, lowercase [a-z0-9_-] and not one of %s"
+                          % (where, "/".join(reserved)))
+        if isinstance(sid, str):
+            seen.add(sid)
         if not (isinstance(label, str) and label.strip()):
             errors.append("%s.label is empty" % where)
         if not (isinstance(branches, list) and branches and all(isinstance(b, str) and b for b in branches)):
@@ -103,9 +109,29 @@ def normalize_model(raw):
         if not isinstance(repos, dict):
             raise ValueError("repos must map a repository name to per-stage overrides")
         ids = {c["id"] for c in clean}
+        problems, kept = [], {}
         for name, ov in repos.items():
-            if not isinstance(ov, dict) or not all(k in ids and isinstance(v, dict) for k, v in ov.items()):
-                raise ValueError("repos[%s] must map existing stage ids to {branches, tag} objects" % name)
+            if not isinstance(ov, dict):
+                problems.append("repos[%s] must map existing stage ids to {branches, tag} objects" % name)
+                continue
+            kept[name] = {}
+            for sid, patch in ov.items():
+                at = "repos[%s].%s" % (name, sid)
+                if sid not in ids or not isinstance(patch, dict):
+                    problems.append("%s must be a {branches, tag} object of an existing stage id" % at)
+                    continue
+                extra = sorted(k for k in patch if k not in override_keys)
+                if extra:
+                    problems.append("%s may only set branches and tag, not %s" % (at, ", ".join(map(str, extra))))
+                if "branches" in patch and not (isinstance(patch["branches"], list) and patch["branches"]
+                                                and all(isinstance(b, str) and b for b in patch["branches"])):
+                    problems.append("%s.branches must be a non-empty list of branch names" % at)
+                if "tag" in patch and not (isinstance(patch["tag"], str) and patch["tag"]):
+                    problems.append("%s.tag must be a tag glob such as v*" % at)
+                kept[name][sid] = {k: patch[k] for k in override_keys if k in patch}
+        if problems:
+            raise ValueError("\n".join(problems))
+        repos = kept
         out["repos"] = repos
     return out
 
@@ -147,7 +173,8 @@ query($id: String!, $after: String) {
 
 
 class ProviderUnavailable(Exception):
-    """The provider cannot be used at all (missing credentials, `gh` absent or not logged in)."""
+    """The provider cannot be used for the rest of the run (`gh` absent or not logged in, Bitbucket answering
+    401/403/429/5xx or unreachable). The caller records it and the other providers carry on."""
 
 
 class Provider:
@@ -199,7 +226,8 @@ def load_credentials(path=None):
 
 
 class Bitbucket(Provider):
-    """Bitbucket Cloud REST, read-only, cached; `get` returns the JSON, or None for a 404."""
+    """Bitbucket Cloud REST, read-only, cached; `get` returns the JSON, or None for a 404 (anything else that
+    is not a success raises ProviderUnavailable)."""
     kind = "bitbucket"
     url_re = re.compile(r"^https?://bitbucket\.org/([^/]+)/([^/]+)/pull-requests/(\d+)")
     url_fmt = "https://bitbucket.org/%s/%s/pull-requests/%d"
@@ -224,12 +252,13 @@ class Bitbucket(Provider):
             with urllib.request.urlopen(req, timeout=60) as resp:
                 data = json.load(resp)
         except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                data = None
-            else:
-                raise SystemExit("error: Bitbucket answered HTTP %d for %s" % (exc.code, path.split("?")[0]))
+            if exc.code != 404:                       # 401/403 credentials, 429 quota, 5xx outage: nothing more to ask
+                raise ProviderUnavailable("Bitbucket answered HTTP %d for %s" % (exc.code, path.split("?")[0]))
+            data = None
         except urllib.error.URLError as exc:
-            raise SystemExit("error: cannot reach Bitbucket: %s" % exc.reason)
+            raise ProviderUnavailable("cannot reach Bitbucket: %s" % exc.reason)
+        except (OSError, ValueError) as exc:          # read timeout, connection reset, a body that is not JSON
+            raise ProviderUnavailable("Bitbucket answered unusably (%s)" % type(exc).__name__)
         self.cache[path] = data
         return data
 
@@ -271,14 +300,59 @@ def run_gh(argv):
     return done.returncode, done.stdout, done.stderr
 
 
+GITHUB_API = "https://api.github.com"
+
+
+class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only within the API host, so the Authorization header never travels elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(urllib.parse.urljoin(req.full_url, newurl))
+        if (old.scheme, old.netloc) != (new.scheme, new.netloc):
+            return None                               # surfaces as an HTTPError, which the runner reports
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def github_api_runner(token, api=GITHUB_API, timeout=60):
+    """A runner for GitHub without the `gh` CLI (the serve container has none): `runner(["gh", "api", path])`
+    -> (returncode, stdout, stderr) from `<api>/<path>` with `Authorization: Bearer <token>`.
+
+    Same contract as the Bitbucket client: a 404 is an answer (code 1, "HTTP 404"; the provider reads it as
+    "not found"); 401/403/429/5xx, any other non-success status, a timeout, a network error raise
+    ProviderUnavailable HERE (the `gh` path has to infer it from stderr). Messages carry the path without its
+    query string and never the token."""
+    opener = urllib.request.build_opener(_SameHostRedirects)
+
+    def runner(argv):
+        path = argv[2]
+        req = urllib.request.Request(api.rstrip("/") + "/" + path.lstrip("/"), headers={
+            "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "linear-project-artifact-delivery"})
+        shown = path.split("?")[0]
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                return 0, resp.read().decode("utf-8", "replace"), ""
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if exc.code == 404:
+                return 1, "", "HTTP 404: Not Found"
+            raise ProviderUnavailable("GitHub answered HTTP %d for %s" % (exc.code, shown)) from None
+        except urllib.error.URLError as exc:
+            raise ProviderUnavailable("cannot reach GitHub: %s" % exc.reason) from None
+        except OSError as exc:                        # read timeout, connection reset
+            raise ProviderUnavailable("GitHub answered unusably (%s) for %s" % (type(exc).__name__, shown)) from None
+    return runner
+
+
 class GitHub(Provider):
-    """GitHub through the `gh` CLI (`gh api`), read-only, cached; it uses whatever `gh` is logged in with."""
+    """GitHub through the `gh` CLI (`gh api`), or through the REST API with GH_TOKEN when `gh` is absent;
+    read-only, cached; the CLI uses whatever it is logged in with."""
     kind = "github"
     url_re = re.compile(r"^https?://github\.com/([^/]+)/([^/]+)/pull/(\d+)")
     url_fmt = "https://github.com/%s/%s/pull/%d"
     forge_prefix = "github:"
     web_fmt = "https://github.com/%s/%s"
-    unavailable_reason = "`gh` not found on PATH or not authenticated (gh auth login, GH_TOKEN)"
+    unavailable_reason = "neither `gh` on PATH nor GH_TOKEN set, or not authenticated (gh auth login, GH_TOKEN)"
     AUTH_HINTS = ("gh auth login", "GH_TOKEN", "GITHUB_TOKEN", "HTTP 401", "authentication")
 
     def __init__(self, runner=run_gh):
@@ -286,7 +360,10 @@ class GitHub(Provider):
 
     @classmethod
     def from_environment(cls, creds_path=None):
-        return cls() if shutil.which("gh") else None
+        if shutil.which("gh"):
+            return cls()
+        token = os.environ.get("GH_TOKEN")
+        return cls(runner=github_api_runner(token)) if token else None
 
     def get(self, path):
         """JSON of `gh api <path>`; None when this one call fails (404 included). ProviderUnavailable without gh or login."""
@@ -391,36 +468,60 @@ def pr_url(kind, owner, repo, number):
 
 
 class Clients:
-    """One lazily built provider per kind. `factories` {kind: callable() -> provider or None} replaces the defaults (tests)."""
+    """One lazily built provider per kind. `factories` {kind: callable() -> provider or None} replaces the defaults (tests).
+
+    A provider that cannot be used is recorded one of two ways, never both:
+    * `not_configured`  kinds with no factory or whose factory returned None (no credentials, no `gh`);
+    * `failed`          {kind: reason} for providers that broke while running (Bitbucket 401, `gh` logged out)."""
 
     def __init__(self, creds_path=None, factories=None):
         self.factories = factories if factories is not None else {
             cls.kind: (lambda cls=cls: cls.from_environment(creds_path)) for cls in PROVIDER_CLASSES}
         self.built, self.warned = {}, set()
+        self.not_configured, self.failed = set(), {}
 
     def get(self, kind, quiet=False):
         """The provider of `kind`, or None when unavailable (warned once on stderr unless `quiet`)."""
+        if kind in self.failed:
+            return None
         if kind not in self.built:
             factory = self.factories.get(kind)
             self.built[kind] = factory() if factory else None
+            if self.built[kind] is None:
+                self.not_configured.add(kind)
         if self.built[kind] is None and not quiet:
-            self.mark_unavailable(kind)
+            self.warn(kind, "not configured: %s" % self.reason_not_configured(kind))
         return self.built[kind]
 
+    @staticmethod
+    def reason_not_configured(kind):
+        return next((c for c in PROVIDER_CLASSES if c.kind == kind), Provider).unavailable_reason
+
     def mark_unavailable(self, kind, reason=None):
+        """Record a runtime failure: the provider is dropped for the rest of the run."""
         self.built[kind] = None
+        self.not_configured.discard(kind)
+        self.failed[kind] = reason or "failed"
+        self.warn(kind, "failed at runtime: %s" % self.failed[kind])
+
+    def warn(self, kind, why):
         if kind not in self.warned:
             self.warned.add(kind)
-            cls = next((c for c in PROVIDER_CLASSES if c.kind == kind), Provider)
-            print("warning: %s provider unavailable (%s); its pull requests are not resolved"
-                  % (kind, reason or cls.unavailable_reason), file=sys.stderr)
+            print("warning: %s provider unavailable (%s); its pull requests are not resolved" % (kind, why), file=sys.stderr)
+
+    def why_unavailable(self, kind):
+        """"runtime_failure" or "not_configured", for a provider `get` returned None for."""
+        return "runtime_failure" if kind in self.failed else "not_configured"
 
     def any_available(self):
         return any(self.get(kind, quiet=True) is not None for kind in self.factories)
 
 
-def stage_reached(provider, ref, commit, stage):
-    if not any(provider.contains(ref, commit, b) for b in stage["branches"]):
+def stage_reached(provider, ref, commit, stage, branches=None):
+    """Whether `commit` reached `stage`. `branches` {branch: bool} are answers already measured (no provider call
+    for them); a branch missing from it is asked."""
+    held = branches if branches is not None else {}
+    if not any(held[b] if b in held else provider.contains(ref, commit, b) for b in stage["branches"]):
         return False
     if not stage.get("tag"):
         return True
@@ -434,7 +535,7 @@ def pr_level(pr, clients, model):
     entry = {"repo": "%s/%s" % ref, "id": number, "url": pr_url(kind, owner, repo, number)}
     provider = clients.get(kind)
     if provider is None:
-        return dict(entry, state="UNKNOWN", level=None, note="provider unavailable")
+        return dict(entry, state="UNKNOWN", level=None, note="provider unavailable", unavailable=clients.why_unavailable(kind))
     try:
         info = provider.pull_request(ref, number)
         if info is None:
@@ -448,14 +549,21 @@ def pr_level(pr, clients, model):
         commit = info.get("commit")
         if not commit:
             return dict(entry, level="merged", note="merged without a merge commit; branches not checked")
-        level = "merged"
-        for stage in stages_for(model, ref):         # ascending: the highest hit wins
-            if stage_reached(provider, ref, commit, stage):
+        stages = stages_for(model, ref)
+        branches = {}                                # every branch the stages name, each asked once
+        for stage in stages:
+            for b in stage["branches"]:
+                if b not in branches:
+                    branches[b] = bool(provider.contains(ref, commit, b))
+        level, reached = "merged", {}
+        for stage in stages:                         # ascending: the highest hit wins
+            reached[stage["id"]] = stage_reached(provider, ref, commit, stage, branches)
+            if reached[stage["id"]]:
                 level = stage["id"]
     except ProviderUnavailable as exc:
         clients.mark_unavailable(kind, str(exc))
-        return dict(entry, state="UNKNOWN", level=None, note="provider unavailable")
-    return dict(entry, level=level, commit=commit[:12])
+        return dict(entry, state="UNKNOWN", level=None, note="provider unavailable", unavailable="runtime_failure")
+    return dict(entry, level=level, commit=commit[:12], branches=branches, stages=reached)
 
 
 def ticket_delivery(urls, clients, model):
@@ -539,10 +647,11 @@ def rollup(nodes, deliveries, model):
     return {ident: resolve_one(ident) for ident in nodes}
 
 
-def fetch_extras(linear_deps, workspace, slug):
-    """Per issue of the project: its attachment urls and its lifecycle timestamps (one paged read)."""
+def fetch_extras(linear_deps, workspace, slug, api_url=None):
+    """Per issue of the project: its attachment urls and its lifecycle timestamps (one paged read).
+    `api_url` overrides the Linear endpoint (the serve daemon's --api-url)."""
     key = linear_deps.api_key(workspace)
-    api = linear_deps.API_URL
+    api = api_url or linear_deps.API_URL
     nodes = linear_deps.gql(api, key, linear_deps.QUERY_PROJECT_BY_FILTER, {"slug": slug})["projects"]["nodes"]
     project = nodes[0] if nodes else linear_deps.gql(api, key, linear_deps.QUERY_PROJECT_BY_ID, {"id": slug}).get("project")
     if project is None:

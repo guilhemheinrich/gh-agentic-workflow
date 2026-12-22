@@ -59,6 +59,18 @@ CREATE TABLE IF NOT EXISTS pinned_projects (
 CREATE TABLE IF NOT EXISTS sync_state (
   scope TEXT PRIMARY KEY,   -- 'delta:<team id>' holds the watermark, 'project:<slug id>' the run status
   cursor TEXT, last_run_at TEXT, last_full_at TEXT, last_error TEXT);
+CREATE TABLE IF NOT EXISTS delivery_snapshot (
+  slug_id TEXT PRIMARY KEY,   -- the delivery job's last stored result for a project (delivery_job.py)
+  extras_json TEXT,           -- {resolved, model, model_hash, delivery: {ticket: {level, partial, prs}}, resolved_at}
+  revision INTEGER NOT NULL DEFAULT 0,   -- +1 per stored result (an error leaves it as it was)
+  resolved_at TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',   -- pending | ready | error
+  error TEXT,                 -- scrubbed message of the last failed run; the previous extras_json is kept
+  warnings_json TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS pr_cache (
+  provider TEXT NOT NULL, repo_full TEXT NOT NULL, number INTEGER NOT NULL,
+  dest TEXT, merge_commit TEXT NOT NULL,   -- MERGED pull requests only: these facts never change
+  PRIMARY KEY (provider, repo_full, number));
 """
 
 
@@ -197,6 +209,57 @@ class Store:
         c = self.conn()
         with self.lock, c:
             c.execute("UPDATE projects SET synced_at=? WHERE id=?", (when, project_id))
+
+    # ---- delivery job (delivery_job.py) -------------------------------------------------------
+
+    def ensure_snapshot_row(self, slug):
+        """A first run is coming: the row exists, `pending`, so the state outlives a restart."""
+        c = self.conn()
+        with self.lock, c:
+            c.execute("INSERT OR IGNORE INTO delivery_snapshot(slug_id) VALUES(?)", (slug,))
+
+    def save_snapshot(self, slug, extras_json, resolved_at, warnings_json):
+        """Store a finished run: `ready`, revision + 1, the error cleared."""
+        c = self.conn()
+        with self.lock, c:
+            c.execute(
+                "INSERT INTO delivery_snapshot(slug_id, extras_json, revision, resolved_at, status, error, warnings_json) "
+                "VALUES(?,?,1,?,'ready',NULL,?) ON CONFLICT(slug_id) DO UPDATE SET extras_json=excluded.extras_json, "
+                "revision=revision+1, resolved_at=excluded.resolved_at, status='ready', error=NULL, "
+                "warnings_json=excluded.warnings_json", (slug, extras_json, resolved_at, warnings_json))
+
+    def mark_snapshot_pending(self, slug):
+        """The inputs changed (a model was saved): the stored result no longer answers the question. It is
+        kept (revision included) until the next run replaces it, but its status says `pending`."""
+        c = self.conn()
+        with self.lock, c:
+            c.execute("INSERT OR IGNORE INTO delivery_snapshot(slug_id) VALUES(?)", (slug,))
+            c.execute("UPDATE delivery_snapshot SET status='pending', error=NULL WHERE slug_id=?", (slug,))
+
+    def fail_snapshot(self, slug, error):
+        """A run failed: keep the previous result and say so (`error`), without touching the revision."""
+        c = self.conn()
+        with self.lock, c:
+            c.execute("INSERT OR IGNORE INTO delivery_snapshot(slug_id) VALUES(?)", (slug,))
+            c.execute("UPDATE delivery_snapshot SET status='error', error=? WHERE slug_id=?", (error, slug))
+
+    def snapshot_row(self, slug):
+        row = self.conn().execute("SELECT * FROM delivery_snapshot WHERE slug_id=?", (slug,)).fetchone()
+        return dict(row) if row else None
+
+    def pr_cache_put(self, provider, repo_full, number, dest, merge_commit):
+        if not merge_commit:
+            return                                    # without a merge commit there is nothing immutable to keep
+        c = self.conn()
+        with self.lock, c:
+            c.execute("INSERT INTO pr_cache(provider, repo_full, number, dest, merge_commit) VALUES(?,?,?,?,?) "
+                      "ON CONFLICT(provider, repo_full, number) DO UPDATE SET dest=excluded.dest, "
+                      "merge_commit=excluded.merge_commit", (provider, repo_full, number, dest, merge_commit))
+
+    def pr_cache_get(self, provider, repo_full, number):
+        row = self.conn().execute("SELECT dest, merge_commit FROM pr_cache WHERE provider=? AND repo_full=? AND number=?",
+                                  (provider, repo_full, number)).fetchone()
+        return dict(row) if row else None
 
     @staticmethod
     def _team(c, t):

@@ -279,7 +279,9 @@ td.id { white-space: nowrap; }
     var d = new Date(P.narrative_at);
     return isNaN(d) ? R.generated : d.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
   }
-  document.getElementById('prose-at').textContent = 'Analyse du ' + proseAt();
+  if (N) document.getElementById('prose-at').textContent = 'Analyse du ' + proseAt();
+  else document.getElementById('prose-at').style.display = 'none';       // no narrative (serve): no analysis date either
+  document.getElementById('compte-rendu').hidden = !N;
 
   // Bucket of a ticket for the overview: delivery facts first (when resolved), else Linear's own state.
   // Buckets, most delivered first: the stages (last to first), merged elsewhere, PR open, done without code, started, to do.
@@ -416,7 +418,7 @@ td.id { white-space: nowrap; }
     var all = state.tab === ALL;
     document.getElementById('ms-name').textContent = all ? 'Tous les jalons' : state.tab;
     document.getElementById('q').placeholder = all ? 'Rechercher (texte exact) dans tous les jalons' : 'Rechercher (texte exact) dans ce jalon';
-    var note = all ? '' : ((N.milestones || {})[state.tab] || '');
+    var note = all ? '' : (((N && N.milestones) || {})[state.tab] || '');
     var noteEl = document.getElementById('ms-note');
     noteEl.textContent = note; noteEl.hidden = !note;
 
@@ -445,9 +447,14 @@ td.id { white-space: nowrap; }
       return '<span class="badge ' + lvClass(d.level) + '">' + esc(DEL.labels[d.level] || d.level) + (d.partial ? ' ◐' : '')
         + '</span><span class="prs muted">via ' + (d.children || []).length + ' sous-ticket(s)</span>';
     }
+    // Per PR: `repo#id → <target branch> · <the configured branches that hold its merge commit>`.
+    // `dest` and `branches` exist only for merged PRs with a merge commit; any of them may be missing.
     var prs = d.prs.filter(function (p) { return p.level; }).map(function (p) {
-      return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + esc(p.repo + ' → ' + (p.dest || '?')) + '">' + esc(p.repo.split('/').pop().replace(/^modelo-/, '')) + '#' + p.id + '</a>';
-    }).join(' ');
+      var held = Object.keys(p.branches || {}).filter(function (b) { return p.branches[b]; });
+      var tail = (p.dest ? ' → ' + esc(p.dest) : '') + (held.length ? ' · ' + esc(held.join(', ')) : '');
+      return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + esc(p.repo + ' → ' + (p.dest || '?')) + '">' + esc(p.repo.split('/').pop().replace(/^modelo-/, '')) + '#' + p.id + '</a>'
+        + (tail ? '<span class="muted">' + tail + '</span>' : '');
+    }).join('<br>');
     return '<span class="badge ' + lvClass(d.level) + '">' + esc(DEL.labels[d.level] || d.level) + (d.partial ? ' ◐' : '') + '</span><span class="prs">' + prs + '</span>';
   }
   document.getElementById('th-deliv').hidden = !DEL.resolved;
@@ -568,7 +575,7 @@ td.id { white-space: nowrap; }
           var o = ORIGINS[p.repo], r = o && got[o.key + '#' + p.id];
           if (!r) return p;
           if (r.state === 'DECLINED' || r.state === 'SUPERSEDED') return Object.assign({}, p, { state: r.state, level: null });
-          return r.level ? Object.assign({}, p, { state: r.state, level: r.level }) : p;
+          return r.level ? Object.assign({}, p, { state: r.state, level: r.level, branches: null, stages: null }) : p;   // the snapshot's branch list no longer applies
         });
         var live = prs.filter(function (p) { return p.level; });
         out = live.length ? lowest(Object.assign({}, base, { prs: prs }), live.map(function (p) { return p.level; })) : Object.assign({}, base, { prs: prs });
@@ -633,7 +640,7 @@ td.id { white-space: nowrap; }
   }
 
   load();
-  renderCompteRendu();
+  if (N) renderCompteRendu();
   renderActivity();
   renderAll();
   goLive();
