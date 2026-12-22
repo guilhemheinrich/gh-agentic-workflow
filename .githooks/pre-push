@@ -1,25 +1,42 @@
 #!/usr/bin/env bash
-# Run the plugin-builder tests on every commit being pushed, before it leaves.
-# "Publish dist" runs the same suite on main and silently stops publishing when
-# it fails (dist stayed at v0.24.0 for days after forge-mcp broke two tests).
-# The suite runs on a clean `git archive` of the pushed commit, not on the
-# working tree: untracked worktrees and files would make it fail spuriously.
+# Run the plugin-builder tests, build and `claude plugin validate` on every
+# branch commit being pushed, before it leaves. CI ("Publish dist") no longer
+# runs the tests or the validation: it only builds, leak-checks and publishes.
+# Checks run on a clean `git archive` of the pushed commit, not on the working
+# tree: untracked worktrees and files would make them fail spuriously.
 # Docker only. Bypass once with `git push --no-verify`.
 set -euo pipefail
 
 repo=$(git rev-parse --show-toplevel)
 zero=0000000000000000000000000000000000000000
-image=node:lts-slim
+image=gh-agentic-workflow-pre-push
 
 if ! docker info >/dev/null 2>&1; then
-  echo "pre-push: Docker is not running; cannot run the plugin-builder tests." >&2
+  echo "pre-push: Docker is not running; cannot run the pre-push checks." >&2
   echo "pre-push: start Docker, or bypass once with: git push --no-verify" >&2
   exit 1
 fi
 
+checks='npm run -s test:plugins &&
+  node scripts/build-plugins.mjs --out /tmp/dist &&
+  claude plugin validate /tmp/dist --strict'
+
 status=0
-while read -r _local_ref local_sha _remote_ref _remote_sha; do
+image_ready=0
+while read -r _local_ref local_sha remote_ref _remote_sha; do
   [ "$local_sha" = "$zero" ] && continue # branch deletion
+  case "$remote_ref" in
+    refs/tags/* | refs/heads/dist) continue ;; # nothing to check
+  esac
+  # Built once, then served from the Docker layer cache.
+  # The Claude CLI version is frozen until refreshed with:
+  #   printf 'FROM node:lts-slim\nRUN npm install -g @anthropic-ai/claude-code\n' |
+  #     docker build --pull --no-cache -t gh-agentic-workflow-pre-push -
+  if [ "$image_ready" = 0 ]; then
+    printf 'FROM node:lts-slim\nRUN npm install -g @anthropic-ai/claude-code\n' |
+      docker build -q -t "$image" - >/dev/null
+    image_ready=1
+  fi
   work=$(mktemp -d "${TMPDIR:-/tmp}/pre-push.XXXXXX")
   trap 'rm -rf "$work"' EXIT
   git -C "$repo" archive "$local_sha" | tar -x -C "$work"
@@ -27,17 +44,17 @@ while read -r _local_ref local_sha _remote_ref _remote_sha; do
   # Reuse the checkout's node_modules when present (pure-JS deps), else install.
   if [ -d "$repo/node_modules" ]; then
     deps=(-v "$repo/node_modules:/w/node_modules:ro")
-    cmd='npm run -s test:plugins'
+    cmd="$checks"
   else
     deps=()
-    cmd='npm ci --ignore-scripts --silent && npm run -s test:plugins'
+    cmd="npm ci --ignore-scripts --silent && $checks"
   fi
 
-  echo "pre-push: plugin-builder tests on ${local_sha:0:7}..." >&2
-  if ! out=$(docker run --rm -v "$work:/w" "${deps[@]}" -w /w "$image" sh -c "$cmd" 2>&1); then
-    echo "$out" | grep -E '^✖|AssertionError|^ℹ (pass|fail)' >&2 || echo "$out" >&2
-    echo "pre-push: plugin-builder tests failed on ${local_sha:0:7}; push refused." >&2
-    echo "pre-push: Publish dist would fail on main. Fix, or bypass once with --no-verify." >&2
+  echo "pre-push: tests and marketplace validation on ${local_sha:0:7}..." >&2
+  if ! out=$(docker run --rm -v "$work:/w" ${deps[@]+"${deps[@]}"} -w /w "$image" sh -c "$cmd" 2>&1); then
+    echo "$out" | grep -vE '^[[:space:]]*✔' | tail -60 >&2 || true
+    echo "pre-push: checks failed on ${local_sha:0:7}; push refused." >&2
+    echo "pre-push: CI does not re-run them. Fix, or bypass once with --no-verify." >&2
     status=1
   fi
   rm -rf "$work"

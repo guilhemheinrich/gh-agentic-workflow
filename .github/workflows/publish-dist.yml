@@ -36,8 +36,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run builder tests
-        run: npm run test:plugins
+      # Tests and `claude plugin validate` run in .githooks/pre-push, not here.
 
       # Claude Code only offers an update when the plugin `version` string
       # changes, so each publish gets a new semver derived from the v* tags and
@@ -50,11 +49,6 @@ jobs:
 
       - name: Build public marketplace
         run: node scripts/build-plugins.mjs --out "$BUILD_DIR" --version "$PLUGIN_VERSION"
-
-      - name: Validate marketplace
-        run: |
-          npm install -g @anthropic-ai/claude-code
-          claude plugin validate "$BUILD_DIR" --strict
 
       - name: Leak check
         run: |
