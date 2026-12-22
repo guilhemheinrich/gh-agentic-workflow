@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
-from forge_contract import ForgeError
+from forge_contract import TEXT_KW, ForgeError
 
 MAX_PRS = 300
 SCAN_DEPTH = 3
@@ -41,7 +41,7 @@ def default_roots() -> "list[Path]":
 
 
 def _git(path: Path, *args: str, timeout: int = 30) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True,
+    return subprocess.run(["git", "-C", str(path), *args], capture_output=True, **TEXT_KW,
                           timeout=timeout, stdin=subprocess.DEVNULL)
 
 

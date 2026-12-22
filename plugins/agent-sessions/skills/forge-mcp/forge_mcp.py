@@ -18,7 +18,7 @@ from pathlib import Path
 # `python3 -I` (what the app config uses) does not put the script directory on sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from forge_contract import ForgeError, provider_of  # noqa: E402
+from forge_contract import TEXT_KW, ForgeError, native_abs_path, provider_of  # noqa: E402
 
 PROTOCOL = "2024-11-05"
 SERVER = {"name": "forge", "version": "0.1.0"}
@@ -46,14 +46,12 @@ def _need(a: dict, *keys: str) -> None:
 
 def _abs_path(a: dict) -> str:
     _need(a, "repo_path")
-    if not str(a["repo_path"]).startswith("/"):
-        raise ForgeError("bad_input", "repo_path must be absolute (the server runs with cwd /)")
-    return a["repo_path"]
+    return native_abs_path(a["repo_path"])
 
 
 def _git(args: "list[str]") -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(["git", *args], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        return subprocess.run(["git", *args], capture_output=True, **TEXT_KW, timeout=30, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as e:
         raise ForgeError("transport", f"git failed: {type(e).__name__}") from None
 

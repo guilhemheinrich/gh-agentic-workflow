@@ -38,6 +38,7 @@ prints a credential.
 `SUCCESSFUL | FAILED | STOPPED | INPROGRESS`, the CI of the head commit.
 `conflict`: bool, `null` while the host cannot say yet.
 
+On Windows `repo_path` may be `D:\code\x`, `D:/code/x` or the MSYS form `/d/code/x` (rewritten to `D:/code/x`).
 `forge_is_ancestor` is local git (`git -C repo_path merge-base --is-ancestor`)
 and needs no provider: it is what turns "PR merged" into "commit reached
 staging/prod" for a clone the user already has.
