@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import re
+import sys
+
 PR_STATES = {"OPEN", "MERGED", "DECLINED", "SUPERSEDED"}
 STATUS_STATES = {"SUCCESSFUL", "FAILED", "STOPPED", "INPROGRESS"}
 ERROR_CODES = {
@@ -100,3 +104,36 @@ class FakeProvider:
             "merge_commit": "b" * 40, "title": "Add thing", "url": "https://example.test/pr/42",
         }
         return {"pr": pr, "statuses": [{"name": "build", "state": "SUCCESSFUL", "url": None}], "conflict": False}
+
+
+# Subprocess output of git/gh is UTF-8 whatever the console code page: decode it explicitly,
+# or Python on Windows falls back to cp1252 and crashes on a byte it cannot map.
+TEXT_KW = {"text": True, "encoding": "utf-8", "errors": "replace"}
+
+_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+_MSYS = re.compile(r"^/([A-Za-z])(?:/(.*))?$")
+
+
+def native_abs_path(path: str, windows: "bool | None" = None) -> str:
+    """Validate an absolute clone path and return the form the local `git` understands.
+
+    POSIX: must start with `/`. Windows: `D:\\x`, `D:/x` and `\\\\host\\share` are absolute; an MSYS-style
+    `/d/x` is rewritten to `D:/x` (native git reads `/d/x` as `D:\\d\\x`) unless that literal path exists.
+    """
+    if windows is None:
+        windows = sys.platform == "win32"
+    p = str(path)
+    if not windows:
+        if not p.startswith("/"):
+            raise ForgeError("bad_input", "repo_path must be absolute (the server runs with cwd /)")
+        return p
+    if _DRIVE.match(p) or p.startswith("\\\\"):
+        return p
+    m = _MSYS.match(p)
+    if m:
+        if os.path.isdir(p):
+            return p
+        return f"{m.group(1).upper()}:/{m.group(2) or ''}"
+    if p.startswith("/"):
+        return p
+    raise ForgeError("bad_input", "repo_path must be absolute (the server runs with cwd /)")
