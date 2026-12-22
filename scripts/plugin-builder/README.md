@@ -75,14 +75,14 @@ Current split (every asset sets `plugin` explicitly; public build):
 | `agent-sessions` | 9 | 0 | 0 | 9 | 18 |
 | `agent-tooling` | 4 | 0 | 0 | 0 | 4 |
 | `audit` | 4 | 0 | 0 | 0 | 4 |
-| `backend-and-data` | 6 | 0 | 0 | 0 | 6 |
+| `backend-and-data` | 8 | 0 | 0 | 0 | 8 |
 | `docker-and-k8s` | 5 | 0 | 2 | 0 | 7 |
 | `frontend` | 4 | 0 | 0 | 0 | 4 |
 | `git-and-delivery` | 7 | 2 | 5 | 0 | 14 |
 | `review-and-projection` | 5 | 0 | 0 | 0 | 5 |
 | `speckit` | 3 | 9 | 2 | 0 | 14 |
 | `testing-and-debugging` | 4 | 1 | 2 | 0 | 7 |
-| | **51** | **12** | **11** | **9** | **83** |
+| | **53** | **12** | **11** | **9** | **85** |
 
 Skills are installed as `/<plugin>:<skill>`, e.g. `/testing-and-debugging:e2e-playwright`.
 `modelo-internal` (private, never published) and `speckit` (needs GitHub Spec Kit installed) are
@@ -175,14 +175,14 @@ built asset sets `plugin` explicitly. `modelo-internal` exists in the registry b
 | `agent-sessions` | 9 | 0 | 0 | 9 | 18 |
 | `agent-tooling` | 4 | 0 | 0 | 0 | 4 |
 | `audit` | 4 | 0 | 0 | 0 | 4 |
-| `backend-and-data` | 6 | 0 | 0 | 0 | 6 |
+| `backend-and-data` | 8 | 0 | 0 | 0 | 8 |
 | `docker-and-k8s` | 5 | 0 | 2 | 0 | 7 |
 | `frontend` | 4 | 0 | 0 | 0 | 4 |
 | `git-and-delivery` | 7 | 2 | 5 | 0 | 14 |
 | `review-and-projection` | 5 | 0 | 0 | 0 | 5 |
 | `speckit` | 3 | 9 | 2 | 0 | 14 |
 | `testing-and-debugging` | 4 | 1 | 2 | 0 | 7 |
-| | **51** | **12** | **11** | **9** | **83** |
+| | **53** | **12** | **11** | **9** | **85** |
 
 ### `agent-sessions`
 
@@ -199,7 +199,7 @@ built asset sets `plugin` explicitly. `modelo-internal` exists in the registry b
 
 ### `backend-and-data`
 
-- Skills: `apiconv`, `drizzle-pg-boss`, `mcp-spec-templates`, `openapi-client-generator`, `philosophy-data-first`, `sql-migration-guidelines`
+- Skills: `apiconv`, `drizzle-pg-boss`, `mcp-spec-templates`, `openapi-client-generator`, `philosophy-data-first`, `philosophy-external-apis`, `project-philosophy`, `sql-migration-guidelines`
 
 ### `docker-and-k8s`
 

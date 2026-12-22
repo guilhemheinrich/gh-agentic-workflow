@@ -1,0 +1,38 @@
+# Task (taskfile.dev) equivalent of Makefile.snippet. Keep only the commands you
+# need. Every tool version is pinned; generated code is never edited by hand.
+version: '3'
+
+vars:
+  OPENAPI_SPEC: '{{.OPENAPI_SPEC | default "openapi.yaml"}}'
+  OPENAPI_BUNDLE: '{{.OPENAPI_BUNDLE | default "build/openapi.bundled.yaml"}}'
+  OPENAPI_GEN_IMAGE: '{{.OPENAPI_GEN_IMAGE | default "openapitools/openapi-generator-cli:v7.27.0"}}'
+
+tasks:
+  lint-spec:
+    # REQUIRED: the exact releases you tested. No default on purpose.
+    requires:
+      vars: [HEY_API_VERSION, REDOCLY_VERSION]
+    cmds:
+      - npx --yes @redocly/cli@{{.REDOCLY_VERSION}} lint {{.OPENAPI_SPEC}}
+
+  bundle-spec:
+    deps: [lint-spec]
+    cmds:
+      - mkdir -p "$(dirname '{{.OPENAPI_BUNDLE}}')"
+      - npx --yes @redocly/cli@{{.REDOCLY_VERSION}} bundle {{.OPENAPI_SPEC}} -o {{.OPENAPI_BUNDLE}}
+
+  generate-client:
+    deps: [bundle-spec]
+    cmds:
+      - rm -rf generated
+      # TypeScript (hey-api, exact 0.x pin):
+      - npx --yes @hey-api/openapi-ts@{{.HEY_API_VERSION}} -i {{.OPENAPI_BUNDLE}} -o generated/typescript
+      # Python / Java / C# / TypeScript-fetch (openapi-generator, pinned image):
+      - >-
+        docker run --rm -v "$PWD:/local" {{.OPENAPI_GEN_IMAGE}} generate
+        -i /local/{{.OPENAPI_BUNDLE}} -g python -o /local/generated/python
+      # Go (oapi-codegen pinned by the `tool` directive in go.mod; OpenAPI 3 only):
+      - mkdir -p generated/go
+      - go tool oapi-codegen -config oapi-codegen.yaml {{.OPENAPI_BUNDLE}}
+      # Microsoft ecosystem (Kiota, pin the version in .config/dotnet-tools.json):
+      # - dotnet tool run kiota generate -d {{.OPENAPI_BUNDLE}} -l CSharp -o generated/csharp -n Acme.Api

@@ -5,6 +5,6 @@ generated-client-up-to-date:
     - uses: actions/checkout@v4
     # Add actions/setup-node / actions/setup-go if your targets need them.
     - name: Lint spec and regenerate clients
-      run: make generate-client   # runs Redocly lint first (or Spectral: npx @stoplight/spectral-cli@<pinned> lint openapi.yaml)
+      run: make generate-client   # or: task generate-client; runs Redocly lint first (or Spectral: npx @stoplight/spectral-cli@<pinned> lint openapi.yaml)
     - name: Fail if generated code is stale
       run: git diff --exit-code generated/

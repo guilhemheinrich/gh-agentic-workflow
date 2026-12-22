@@ -1,7 +1,7 @@
 # Data-First & State Transitions — content to insert into PHILOSOPHY.md
 
-> Insert this block into `PHILOSOPHY.md` (see the skill's "PHILOSOPHY.md
-> procedure"). Replace each "to be decided" with the decision taken with the
+> Insert this block into `PHILOSOPHY.md` following the `project-philosophy`
+> skill. Replace each "to be decided" with the decision taken with the
 > human.
 
 ## Adopted philosophies

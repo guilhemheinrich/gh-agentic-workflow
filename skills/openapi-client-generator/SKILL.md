@@ -11,8 +11,10 @@ description: >-
 
 # OpenAPI client generation
 
-A deterministic recipe. Commands live in `templates/Makefile.snippet` and
-`templates/ci-step.yml`; copy and trim them.
+A deterministic recipe. Commands live in `templates/Makefile.snippet` or
+`templates/Taskfile.snippet.yml`, and `templates/ci-step.yml`; copy and trim
+them. Use the task runner the repository already has (make, task, just, npm
+scripts…); ask if it has none.
 
 1. **Spec intake.** Merge refs with `redocly bundle openapi.yaml -o
    build/openapi.bundled.yaml` and lint (`redocly lint`, or Spectral) before
@@ -34,9 +36,12 @@ A deterministic recipe. Commands live in `templates/Makefile.snippet` and
 4. **Output** goes to `generated/<lang>/` and is never hand-edited. Put custom
    behavior in wrappers or custom templates outside that folder. List options
    with `config-help -g <generator>` before adding `--additional-properties`.
-5. **One entry point:** `make generate-client` (lint, bundle, generate all
-   targets). Humans and CI run the same command.
-6. **CI:** run `make generate-client`, then `git diff --exit-code generated/`.
+   For an external API, run all of this inside `packages/<api>-client/` (see
+   `philosophy-external-apis`), and point the CI command and diff there.
+5. **One entry point:** `generate-client` (`make generate-client`,
+   `task generate-client`…: lint, bundle, generate all targets). Humans and CI
+   run the same command.
+6. **CI:** run `generate-client`, then `git diff --exit-code generated/`.
    A non-empty diff means the committed client is stale (or the generator
    drifted: check the pins).
 
