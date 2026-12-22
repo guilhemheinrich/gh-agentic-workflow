@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from typing import Callable
 
-from forge_contract import ForgeError
+from forge_contract import TEXT_KW, ForgeError
 
 # runner(args) -> (returncode, stdout, stderr)
 Runner = Callable[["list[str]"], "tuple[int, str, str]"]
@@ -29,7 +29,7 @@ def find_gh() -> "str | None":
 def subprocess_runner(gh: str) -> Runner:
     def run(args: "list[str]") -> "tuple[int, str, str]":
         try:
-            p = subprocess.run([gh, *args], capture_output=True, text=True, timeout=45, stdin=subprocess.DEVNULL)
+            p = subprocess.run([gh, *args], capture_output=True, **TEXT_KW, timeout=45, stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             return 124, "", "timeout"
         except OSError as e:
