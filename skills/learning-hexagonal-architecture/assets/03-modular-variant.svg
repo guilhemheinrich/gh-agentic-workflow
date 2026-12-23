@@ -28,7 +28,7 @@
 
   <rect class="bg" width="960" height="600" rx="16"/>
   <text class="fg" x="480" y="46" text-anchor="middle" font-size="24" font-weight="700">Modular variant: a hexagon per module</text>
-  <text class="muted" x="480" y="72" text-anchor="middle" font-size="14">For each module, the other modules are outside.</text>
+  <text class="muted" x="480" y="72" text-anchor="middle" font-size="14">For each module, the other modules are outside. Arrows show which module reaches into which.</text>
 
   <rect class="frame" x="40" y="96" width="880" height="372" rx="14"/>
   <text class="muted" x="60" y="122" font-size="13">one deployable (modular monolith)</text>
@@ -87,7 +87,7 @@
 
   <!-- legend -->
   <path class="line ok" d="M150 508 L200 508" marker-end="url(#c-ok)"/>
-  <text class="fg" x="212" y="513" font-size="14">allowed: through the other module's public API, ideally behind a port of your own</text>
+  <text class="fg" x="212" y="513" font-size="14">allowed: reaching the other module's public API, ideally from behind a port of your own</text>
   <path class="line bad dash" d="M150 540 L200 540" marker-end="url(#c-bad)"/>
   <text class="fg" x="212" y="545" font-size="14">leak: reaching into another module's internals or data</text>
   <text class="muted" x="480" y="578" text-anchor="middle" font-size="13">Each module owns its data and decides what it exposes. The module graph has no cycle.</text>

@@ -21,10 +21,12 @@ same inside/outside rule to each one. **For a module, the other modules are outs
    ports, published events). Everything else is private to the module.
 2. **Cross-module dependencies go through the public API only.** Never a deep import into
    another module's internals, never its tables.
-3. **A module that needs another declares a driven port.** `loans` needs to know whether a
-   book exists: it declares `ForCheckingBooks` in its own terms; an adapter implements it by
-   calling the public API of `catalogue`. The other module is treated like any external
-   system.
+3. **In the full form, a module that needs another declares a driven port.** `loans` needs
+   to know whether a book exists: it declares `ForCheckingBooks` in its own terms; an
+   adapter implements it by calling the public API of `catalogue`. The other module is
+   treated like any external system. Calling the other module's public API directly,
+   without a port of one's own, still respects the module boundary (rules 1, 2 and 4); it
+   is the modular monolith without the hexagon on that edge.
 4. **The module graph is acyclic and intended.** Who may depend on whom is a decision, and
    ideally a checked one (lint rule, build boundaries, architecture test).
 
@@ -73,7 +75,10 @@ reason. It is a module nobody named.
 
 - An adapter between two modules of one process is indirection. With two modules and one
   team, a direct call to the other module's public API (without a local port) is a
-  defensible simplification. A deep import is not.
+  defensible simplification. A deep import is not. When classifying real code: port plus
+  public API is an example of both ideas; a direct public-API call is an example of the
+  module boundary only, never a counter-example; a deep import or a shared table is the
+  counter-example.
 - The boundaries cost discipline for as long as the code lives. They pay off when modules
   change at different rates, belong to different people, or may be extracted one day.
 

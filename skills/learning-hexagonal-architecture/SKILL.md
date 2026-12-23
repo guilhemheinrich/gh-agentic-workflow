@@ -28,8 +28,14 @@ behaviour runs with the technology around it replaced — not against folder nam
 
 `[project path] [modular]`
 
-- No path → **teach**.
+- No path and a question about the pattern → **teach**.
 - A path → **explore** that project for examples and counter-examples.
+- A request about code with no path ("is this code hexagonal?", "find examples in my
+  project") → **explore** the current workspace, after saying which folder that is; if
+  there is no workspace, ask for the path. Pasted code is judged in place, with the same
+  finding fields.
+- A path that does not exist, cannot be read or is a single file → say so and ask; never
+  explore a different directory instead.
 - `modular` (or the user mentions a modular monolith, modules, bounded contexts) → add the
   modular variant to whichever mode runs.
 
@@ -63,8 +69,9 @@ Standalone SVGs in `assets/`, readable on light and dark backgrounds:
 | `02-dependency-direction.svg` | control flow versus source-code dependencies | theory §4 |
 | `03-modular-variant.svg` | a hexagon per module, public APIs, a cross-module port | modular variant |
 
-Show a diagram by whatever the environment offers: send or open the file, embed it, or give
-its path. When nothing can display an image, draw the same idea as a small text diagram.
+Show a diagram by whatever the environment offers: send, open or embed the file, using its
+absolute path resolved from this skill's directory. When nothing can display an image,
+draw the same idea as a small text diagram; a bare path is not a diagram.
 Never describe a diagram the user cannot see as if they could.
 
 ## Explore mode
@@ -74,8 +81,8 @@ load. Its non-negotiable points:
 
 - **Read-only** in the target project.
 - **A search hit is only a candidate**: read the code before judging.
-- Each finding: `file:line`, example or counter-example, why, the strongest
-  counter-argument, confidence.
+- Each finding: `file:line`, example or counter-example, what the code does, why, the
+  strongest counter-argument, confidence.
 - Re-open every cited location before reporting.
 - "Nothing convincing found" is a valid result.
 - Short report, with a small diagram of what was actually found when it helps.

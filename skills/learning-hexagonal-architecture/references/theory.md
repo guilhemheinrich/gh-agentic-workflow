@@ -11,9 +11,10 @@ Teach in this order. One idea, then its example, then the next idea.
 
 ## 1. The problem and the intent
 
-**[source]** Business logic leaks into the user interface and into database code. Once it
-has, the application cannot be tested without a screen and a database, cannot be driven by
-a batch script or another program, and cannot change its storage without a rewrite.
+**[source]** Business logic leaks into the user interface and into database code. Logic in
+the UI cannot be reached by an automated test, a batch script or another program without
+going through the screen. Logic tied to the database cannot run, or be tested, without that
+database.
 
 **[source]** Intent: let an application be driven equally by users, programs, automated
 tests or batch scripts, and be developed and tested in isolation from its eventual run-time
@@ -52,7 +53,8 @@ Diagram: `assets/01-ports-and-adapters.svg`.
   `ForBorrowingBooks`, `ForStoringLoans`. Any naming that states the conversation and not
   the technology does the job.
 
-The two sides are built differently, and this is where learners get lost:
+**[convention]** The two sides are usually built differently, and this is where learners
+get lost:
 
 | | Driving side | Driven side |
 |---|---|---|
@@ -66,8 +68,13 @@ The two sides are built differently, and this is where learners get lost:
 Diagram: `assets/02-dependency-direction.svg`.
 
 At run time control goes left to right: adapter → application → adapter. In the source code
-every dependency points **inward**: both kinds of adapter import the application, and the
-application imports no adapter.
+every dependency points **inward**: both kinds of adapter depend on the application's
+ports, and the application depends on no adapter. (The article states the goal and names
+the mechanism below; the "arrows point inward" phrasing is **[convention]**.)
+
+In TypeScript the dependency is not always a visible `import`: a class with the right
+methods satisfies a port structurally, and the composition root is where the compiler
+checks it. What must hold is the negative half: nothing inside names an adapter.
 
 On the driving side this is free: the caller naturally depends on what it calls. On the
 driven side the call goes outward, so the dependency has to be turned around: the
@@ -153,18 +160,33 @@ What to point at:
 test and served by memory:
 
 ```ts
-class InMemoryLoans implements ForStoringLoans { /* an array */ }
-class RecordingNotifier implements ForNotifyingMembers { /* remembers calls */ }
+class InMemoryLoans implements ForStoringLoans {
+  constructor(readonly all: Loan[] = []) {}
+  async activeLoansOf(memberId: string) { return this.all.filter(l => l.memberId === memberId); }
+  async save(loan: Loan) { this.all.push(loan); }
+}
+class RecordingNotifier implements ForNotifyingMembers {
+  readonly confirmed: string[] = [];
+  async loanConfirmed(memberId: string) { this.confirmed.push(memberId); }
+}
 
-test("a fourth loan is refused", async () => {
-  const loans = new InMemoryLoans([loan("m1"), loan("m1"), loan("m1")]);
-  const borrowing = new BorrowBook(loans, new RecordingNotifier());
-  await expect(borrowing.borrow("m1", "b9", new Date())).rejects.toThrow(LoanLimitReached);
+test("a loan is stored and confirmed; a fourth one is refused", async () => {
+  const loans = new InMemoryLoans();
+  const notifier = new RecordingNotifier();
+  const borrowing = new BorrowBook(loans, notifier);   // the test is the driving adapter
+  const today = new Date();
+
+  for (const book of ["b1", "b2", "b3"]) await borrowing.borrow("m1", book, today);
+  expect(loans.all).toHaveLength(3);
+  expect(notifier.confirmed).toEqual(["m1", "m1", "m1"]);
+
+  await expect(borrowing.borrow("m1", "b4", today)).rejects.toThrow(LoanLimitReached);
 });
 ```
 
-No HTTP server, no database, no mocking library. If a project cannot write this test, it
-does not have the architecture, whatever its folders are called.
+No HTTP server, no database, no module patching: the doubles come in through the
+constructor. If a project cannot write this test, it does not have the architecture,
+whatever its folders are called.
 
 The same code broken, for contrast:
 
@@ -182,7 +204,8 @@ export class BorrowBook {
 
 ## 6. What the pattern does not say
 
-Everything here is **[convention]**. It is usually sound; it is not the definition.
+The first three items are **[convention]**: usually sound, not the definition. The last
+one is a misreading the article itself addresses.
 
 - **Layers named domain / application / infrastructure.** The article criticises stacked
   layer drawings and does not prescribe any internal structure. These names come from
@@ -201,16 +224,18 @@ Everything here is **[convention]**. It is usually sound; it is not the definiti
 | Misreading | Why it fails the intent |
 |---|---|
 | Port shaped like its technology (`query(sql)`, `get(url)`, returns ORM rows or HTTP responses) | The technology cannot be replaced without rewriting the inside. The port leaks. |
-| Business rule in an adapter (a controller that checks the loan limit, a `WHERE` that encodes eligibility) | A second driving adapter would skip the rule. |
+| Business rule in a driving adapter (a controller that checks the loan limit) | A second driving adapter (batch, test) would skip the rule. |
+| Business rule in a driven adapter (a SQL `WHERE` that decides who is eligible, beyond the question the port asks) | Replacing that adapter, by another store or a test double, loses the rule. |
 | Inside builds its adapter (`new PostgresLoans()` in a use case) | The dependency points outward again; no test can swap it. |
-| Adapter calls another adapter directly | The conversation bypasses the application. |
+| A driving adapter calls a driven adapter directly (a controller that queries the database) | The conversation bypasses the application. Adapters composed behind one port (a retry or cache wrapper around a SQL adapter) are fine. |
 | Interface declared next to its only implementation, mirroring its methods | A header file, not a port: nothing was expressed in the application's terms. |
 | ORM entities used as the model inside | The storage schema now drives the business code. |
 | Ports and layers everywhere in a CRUD pass-through | Nothing to isolate. Cost without benefit. |
 
 ## 8. When it is worth it
 
-Worth it when there is real business behaviour to protect, more than one way in (API plus
+**[convention]** A judgment, not a rule of the pattern. Worth it when there is real
+business behaviour to protect, more than one way in (API plus
 jobs plus tests) or a technology likely to change or painful in tests. Not worth it for a
 thin CRUD service, a script, or a prototype whose rules are not known yet. Saying so is part
 of teaching the pattern honestly.
@@ -223,4 +248,4 @@ Use one or two, in the learner's language, after the theory:
    case. What breaks when a nightly batch also creates loans?
 2. `interface UserRepository { findByEmailSql(query: string): Promise<Row[]> }`. Port or
    not? Why?
-3. Which line of the composition root would change to run the application in a test?
+3. What does the test above replace in the composition root, on each side?

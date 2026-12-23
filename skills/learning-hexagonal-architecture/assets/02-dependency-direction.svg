@@ -80,12 +80,12 @@
   <text class="muted" x="644" y="282" font-size="12">opposite to the call</text>
 
   <!-- composition root -->
-  <rect class="box neutral" x="330" y="470" width="300" height="64" rx="8"/>
+  <rect class="box neutral" x="310" y="470" width="340" height="64" rx="8"/>
   <text class="fg" x="480" y="497" text-anchor="middle" font-size="15" font-weight="600">Composition root (main)</text>
-  <text class="muted" x="480" y="517" text-anchor="middle" font-size="12">new BorrowBook(new PostgresLoans(pool))</text>
-  <path class="line neutral dash" d="M330 490 L170 362" marker-end="url(#b-muted)"/>
+  <text class="muted" x="480" y="517" text-anchor="middle" font-size="12">new BorrowBook(new PostgresLoans(pool), notifier)</text>
+  <path class="line neutral dash" d="M310 490 L170 362" marker-end="url(#b-muted)"/>
   <path class="line neutral dash" d="M480 470 L480 384" marker-end="url(#b-muted)"/>
-  <path class="line neutral dash" d="M630 490 L790 362" marker-end="url(#b-muted)"/>
+  <path class="line neutral dash" d="M650 490 L790 362" marker-end="url(#b-muted)"/>
   <text class="muted" x="196" y="446" text-anchor="middle" font-size="12">creates and wires</text>
 
   <text class="muted" x="480" y="580" text-anchor="middle" font-size="14">Only the composition root, outside the application, knows every concrete class.</text>

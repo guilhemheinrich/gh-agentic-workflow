@@ -10,9 +10,10 @@ well-chosen, verified findings beat a complete inventory.
 
 ## Rules
 
-1. **Read-only.** In the target project: no write, no install, no build, no test run, no
-   git command that changes state. The report goes to the conversation, never to a file in
-   the project.
+1. **Read-only.** In the target project, only read, list and search. Run nothing that
+   belongs to the project or its toolchain: no install, build, test, linter, type-checker
+   or script (they write caches and build files), and no git command that changes state.
+   The report goes to the conversation, never to a file in the project.
 2. **A search hit is a candidate, never a finding.** A folder called `ports/`, an
    `interface`, an import line: each one only tells where to read. Judge after reading.
 3. **Every finding cites `file:line` that was opened in this session.** Before reporting,
@@ -42,13 +43,18 @@ well-chosen, verified findings beat a complete inventory.
 - Large project: pick one or two areas with real business behaviour and say which ones were
   chosen. Do not pretend to have covered the rest.
 
-If the project has no business logic to isolate (pure CRUD, a script, a UI-only app), say so
-and stop: the honest report is that the pattern has nothing to grip here.
+If, **after reading** the entry points and following at least one request from the outside
+to the storage, the project turns out to have no behaviour of its own to isolate (a
+pass-through, a script, a UI-only app), say so and stop. Decide this from the code, never
+from routes or folder names: a CRUD-looking service driven by both HTTP and a batch, with
+an in-memory store in its tests, is an example.
 
 ### 2. Collect candidates
 
 Signals, to adapt to the language. Run them with the search tool at hand; exclude
-dependencies, build output and generated code.
+dependencies, build output and generated code. Names are hints: the surest way to find
+the inside is to follow the calls inward from the entry points and the composition root
+found in step 1.
 
 | Looking for | Signal |
 |---|---|
@@ -59,9 +65,9 @@ dependencies, build output and generated code.
 | Outward dependency (counter-example) | in the inside: imports of a web framework, ORM, database driver, HTTP client, cloud SDK; reads of environment variables, system clock, file system |
 | Inside builds its adapter (counter-example) | `new <ConcreteAdapter>(` or a static/singleton accessor inside the inside |
 | Leaky port (counter-example) | port signatures that mention SQL, query builders, ORM entities, HTTP requests/responses, status codes, vendor types |
-| Rule in an adapter (counter-example) | conditionals on business values in controllers or handlers; business conditions in SQL `WHERE` clauses; calculations in serializers |
+| Rule in an adapter (counter-example) | conditionals on business values in controllers or handlers; SQL conditions that decide more than the port asks; calculations in serializers |
 | Adapter bypass (counter-example) | a driving adapter importing a driven adapter or a database client directly |
-| Proof of replaceability | in-memory or fake implementations of a port; tests that build a use case without a server or database |
+| Proof of replaceability | in-memory or fake implementations of a port; tests that build a use case without a server or database, passing the doubles in through a port (module patching such as `jest.mock` or `vi.mock` on a driver shows the opposite: there was no port to pass them through) |
 
 Modular option, in addition:
 
@@ -86,8 +92,11 @@ For each candidate worth keeping, open the code. What to read depends on the cla
 
 - **A port**: its declaration, **where it is declared** (inside or next to the adapter),
   at least one implementation, at least one caller, and where the implementation is chosen.
+  In structurally typed languages an adapter may satisfy a port without naming it: the
+  wiring is the evidence.
 - **An adapter**: the whole class or function. Does it translate and delegate, or decide?
-- **An inside class**: its full import list and its constructor.
+- **An inside class**: all of it. Imports and constructor first, then the method bodies:
+  environment, clock, file system, global `fetch` and singletons hide there.
 - **A module boundary**: the entry file, and the imports of at least one consumer.
 
 Questions that settle most cases:
@@ -129,7 +138,13 @@ Recurring judgment calls, with the counter-argument that deserves to be stated:
   against: no test double exists and the interface mirrors the class. Read the tests.
 - *ORM entity used inside.* Counter-argument: in a small service, mapping twice costs more
   than the coupling. A counter-example to the pattern; not necessarily a mistake.
-- *No ports at all in a CRUD area.* Not a counter-example. The pattern does not apply.
+- *No ports at all in a pass-through area.* Not a counter-example. Nothing to isolate.
+- *A condition in a query.* `WHERE returned_on IS NULL` behind `activeLoansOf` answers the
+  question the port asks: translation. A threshold, a status rule or an eligibility test
+  the port's contract does not state is a rule living in the adapter.
+- *An adapter that calls another adapter.* Behind one port (retry, cache, fallback around
+  a store): composition, fine. A driving adapter reaching a driven one without going
+  through the application: bypass.
 - *Folder names without the substance* (a `domain/` folder that imports the ORM). A strong
   counter-example precisely because of the claim.
 - *A cross-module port placed in a shared folder*, implemented directly by the providing
@@ -182,12 +197,13 @@ module cycle, a port with its two adapters. Skip it when the findings are unrela
 A text diagram renders everywhere:
 
 ```
-            ┌──────────── inside ────────────┐
- OrdersController ──▶  PlaceOrder             │
-   (driving adapter)   │  └─▶ OrderRepository │◀─implements── SqlOrderRepository
-                       │       (driven port)  │               (driven adapter)
-                       │  └─▶ StripeClient ✗  │   ✗ = inside imports the vendor SDK
-                       └──────────────────────┘
+                      ┌────────── inside ──────────┐
+ OrdersController ──▶ │ PlaceOrder                 │
+  (driving adapter)   │   ├─▶ OrderRepository      │◀─implements── SqlOrderRepository
+                      │   │    (driven port)       │               (driven adapter)
+                      │   └──────────────────────✗─┼──▶ stripe SDK
+                      └────────────────────────────┘
+ ✗ = the inside imports the vendor SDK directly, with no port
 ```
 
 Use Mermaid instead when the conversation renders it. Mark every counter-example on the
