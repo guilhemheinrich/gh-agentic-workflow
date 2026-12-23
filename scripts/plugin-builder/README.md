@@ -218,6 +218,10 @@ built asset sets `plugin` explicitly. `modelo-internal` exists in the registry b
 - Agents: `commiter`, `dependency-updater`
 - Commands: `git`, `improve`, `merge`, `pr-history`, `push`
 
+### `learning`
+
+- Skills: `learning-solid`
+
 ### `review-and-projection`
 
 - Skills: `adversarial-review-convergence`, `change-projection`, `cursor-adversarial-review`, `data-projection`, `openrouter-adversarial-review`

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" width="800" height="400" role="img" aria-label="L · Liskov Substitution: A subtype must be usable wherever its base type is expected.">
+<title>L · Liskov Substitution</title><desc>A subtype must be usable wherever its base type is expected.</desc>
+<style>
+.bg{fill:#f8fafc;stroke:#cbd5e1;stroke-width:1}
+.box{fill:#ffffff;stroke:#334155;stroke-width:1.5}
+.zone{fill:none;stroke:#64748b;stroke-width:1.5;stroke-dasharray:6 5}
+.actor{fill:#e0e7ff;stroke:#4338ca;stroke-width:1.5}
+.t{fill:#0f172a}
+.m{fill:#475569}
+.bad{fill:#b91c1c}
+.good{fill:#15803d}
+.acc{fill:#1d4ed8}
+.ln{stroke:#334155;stroke-width:1.6;fill:none}
+.lbad{stroke:#b91c1c;stroke-width:2;fill:none}
+.lgood{stroke:#15803d;stroke-width:2;fill:none}
+.sep{stroke:#cbd5e1;stroke-width:1}
+.bbad{fill:#fef2f2;stroke:#b91c1c;stroke-width:1.8}
+.bgood{fill:#f0fdf4;stroke:#15803d;stroke-width:1.8}
+.hfg{fill:#334155}.hbad{fill:#b91c1c}.hgood{fill:#15803d}
+text{font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme: dark){
+.bg{fill:#0f172a;stroke:#334155}
+.box{fill:#1e293b;stroke:#cbd5e1}
+.zone{stroke:#94a3b8}
+.actor{fill:#312e81;stroke:#a5b4fc}
+.t{fill:#f1f5f9}
+.m{fill:#a8b5c7}
+.bad{fill:#fca5a5}
+.good{fill:#86efac}
+.acc{fill:#93c5fd}
+.ln{stroke:#cbd5e1}
+.lbad{stroke:#f87171}
+.lgood{stroke:#4ade80}
+.sep{stroke:#334155}
+.bbad{fill:#3b1219;stroke:#f87171}
+.bgood{fill:#0f2e1c;stroke:#4ade80}
+.hfg{fill:#cbd5e1}.hbad{fill:#f87171}.hgood{fill:#4ade80}
+}
+</style><defs><marker id="a-fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hfg" d="M0 0L10 5L0 10z"/></marker><marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hbad" d="M0 0L10 5L0 10z"/></marker><marker id="a-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hgood" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect x="0.5" y="0.5" width="799" height="399" rx="14" class="bg"/>
+<text x="32" y="42" class="t" font-size="20" text-anchor="start" font-weight="700">L · Liskov Substitution</text>
+<text x="32" y="64" class="m" font-size="13" text-anchor="start">A subtype must be usable wherever its base type is expected.</text>
+<rect x="250" y="88" width="300" height="54" rx="8" class="box"/><text x="400.0" y="103" class="m" font-size="10" text-anchor="middle">caller: r.setW(5); r.setH(4); expects area 20</text><text x="400.0" y="132" class="t mono" font-size="12.5" text-anchor="middle" font-weight="700">stretch(r: Rectangle)</text><line x1="400" y1="160" x2="400" y2="330" class="sep"/><line x1="330" y1="142" x2="236" y2="178" class="lgood" marker-end="url(#a-good)"/><line x1="470" y1="142" x2="564" y2="178" class="lbad" marker-end="url(#a-bad)"/><rect x="160" y="188" width="120" height="96" rx="2" class="bgood"/><text x="220" y="240" class="t mono" font-size="12.5" text-anchor="middle" font-weight="700">Rectangle</text><text x="220" y="302" class="m" font-size="12" text-anchor="middle">w = 5</text><text x="150" y="240" class="m" font-size="12" text-anchor="end">h = 4</text><text x="220" y="328" class="good" font-size="13" text-anchor="middle" font-weight="700">area() = 20 · contract kept</text><rect x="532" y="188" width="96" height="96" rx="2" class="bbad"/><text x="580" y="240" class="t mono" font-size="12.5" text-anchor="middle" font-weight="700">Square</text><text x="580" y="302" class="bad" font-size="12" text-anchor="middle">w = 4, not 5</text><text x="522" y="240" class="m" font-size="12" text-anchor="end">h = 4</text><text x="580" y="328" class="bad" font-size="13" text-anchor="middle" font-weight="700">area() = 16 · contract broken</text><text x="704" y="224" class="m" font-size="11.5" text-anchor="middle">extends Rectangle,</text><text x="704" y="240" class="m" font-size="11.5" text-anchor="middle">but setH(4) also</text><text x="704" y="256" class="m" font-size="11.5" text-anchor="middle">rewrites w</text>
+<line x1="32" y1="354" x2="768" y2="354" class="sep"/>
+<text x="400.0" y="380" class="m" font-size="12.5" text-anchor="middle">Square compiles as a Rectangle (syntactic subtype) but breaks its contract (not a behavioural subtype).</text>
+</svg>
