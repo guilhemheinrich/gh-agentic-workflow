@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">Ports and adapters</title>
+  <desc id="d">An application drawn as a hexagon. On the left, three driving adapters (HTTP controller, CLI command, test) call one driving port. On the right, the application calls two driven ports, each served by adapters: a SQL and an in-memory adapter for storing loans, an SMTP adapter for notifying members.</desc>
+  <style>
+    svg { --bg:#ffffff; --fg:#1a202c; --muted:#4a5568; --core:#fef3c7; --core-s:#b7791f; --drive:#2b6cb0; --driven:#276749; --box:#f7fafc; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0f172a; --fg:#e2e8f0; --muted:#94a3b8; --core:#3b2f12; --core-s:#f6ad55; --drive:#63b3ed; --driven:#68d391; --box:#1e293b; }
+    }
+    .bg { fill: var(--bg); }
+    .fg { fill: var(--fg); }
+    .muted { fill: var(--muted); }
+    .core { fill: var(--core); stroke: var(--core-s); stroke-width: 3; }
+    .box { fill: var(--box); stroke-width: 2; }
+    .drive { stroke: var(--drive); }
+    .driven { stroke: var(--driven); }
+    .t-drive { fill: var(--drive); }
+    .t-driven { fill: var(--driven); }
+    .port-drive { fill: var(--drive); }
+    .port-driven { fill: var(--driven); }
+    .line { fill: none; stroke-width: 2; }
+  </style>
+  <defs>
+    <marker id="a-drive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="port-drive"/></marker>
+    <marker id="a-driven" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="port-driven"/></marker>
+  </defs>
+
+  <rect class="bg" width="960" height="560" rx="16"/>
+  <text class="fg" x="480" y="48" text-anchor="middle" font-size="24" font-weight="700">Ports and adapters</text>
+  <text class="muted" x="480" y="74" text-anchor="middle" font-size="14">The application talks to the outside only through ports. Adapters plug technologies into them.</text>
+
+  <!-- side headings -->
+  <text class="t-drive" x="130" y="128" text-anchor="middle" font-size="16" font-weight="700">Driving side (primary)</text>
+  <text class="muted" x="130" y="148" text-anchor="middle" font-size="13">adapters call the application</text>
+  <text class="t-driven" x="830" y="128" text-anchor="middle" font-size="16" font-weight="700">Driven side (secondary)</text>
+  <text class="muted" x="830" y="148" text-anchor="middle" font-size="13">the application calls adapters</text>
+
+  <!-- hexagon -->
+  <polygon class="core" points="300,300 390,150 570,150 660,300 570,450 390,450"/>
+  <text class="fg" x="480" y="196" text-anchor="middle" font-size="22" font-weight="700">Application</text>
+  <text class="muted" x="480" y="217" text-anchor="middle" font-size="13">business rules, no technology</text>
+  <text class="muted" x="480" y="425" text-anchor="middle" font-size="13">the inside</text>
+
+  <!-- driving adapters -->
+  <g font-size="14">
+    <rect class="box drive" x="60" y="176" width="140" height="48" rx="8"/>
+    <text class="fg" x="130" y="197" text-anchor="middle" font-weight="600">HTTP controller</text>
+    <text class="muted" x="130" y="214" text-anchor="middle" font-size="12">web client</text>
+    <rect class="box drive" x="60" y="276" width="140" height="48" rx="8"/>
+    <text class="fg" x="130" y="297" text-anchor="middle" font-weight="600">CLI command</text>
+    <text class="muted" x="130" y="314" text-anchor="middle" font-size="12">batch, operator</text>
+    <rect class="box drive" x="60" y="376" width="140" height="48" rx="8"/>
+    <text class="fg" x="130" y="397" text-anchor="middle" font-weight="600">Test</text>
+    <text class="muted" x="130" y="414" text-anchor="middle" font-size="12">no server needed</text>
+  </g>
+  <path class="line drive" d="M200 200 L288 288" marker-end="url(#a-drive)"/>
+  <path class="line drive" d="M200 300 L288 300" marker-end="url(#a-drive)"/>
+  <path class="line drive" d="M200 400 L288 312" marker-end="url(#a-drive)"/>
+
+  <!-- driving port -->
+  <rect class="port-drive" x="291" y="278" width="18" height="44" rx="9"/>
+  <text class="fg" x="320" y="297" font-size="13" font-weight="600">ForBorrowingBooks</text>
+  <text class="t-drive" x="320" y="314" font-size="12">driving port</text>
+
+  <!-- driven ports -->
+  <rect class="port-driven" x="621" y="228" width="18" height="44" rx="9"/>
+  <text class="fg" x="610" y="247" text-anchor="end" font-size="13" font-weight="600">ForStoringLoans</text>
+  <text class="t-driven" x="610" y="264" text-anchor="end" font-size="12">driven port</text>
+  <rect class="port-driven" x="609" y="348" width="18" height="44" rx="9"/>
+  <text class="fg" x="598" y="367" text-anchor="end" font-size="13" font-weight="600">ForNotifyingMembers</text>
+  <text class="t-driven" x="598" y="384" text-anchor="end" font-size="12">driven port</text>
+
+  <!-- driven adapters -->
+  <g font-size="14">
+    <rect class="box driven" x="760" y="176" width="140" height="48" rx="8"/>
+    <text class="fg" x="830" y="197" text-anchor="middle" font-weight="600">PostgresLoans</text>
+    <text class="muted" x="830" y="214" text-anchor="middle" font-size="12">SQL database</text>
+    <rect class="box driven" x="760" y="246" width="140" height="48" rx="8"/>
+    <text class="fg" x="830" y="267" text-anchor="middle" font-weight="600">InMemoryLoans</text>
+    <text class="muted" x="830" y="284" text-anchor="middle" font-size="12">test double</text>
+    <rect class="box driven" x="760" y="346" width="140" height="48" rx="8"/>
+    <text class="fg" x="830" y="367" text-anchor="middle" font-weight="600">SmtpNotifier</text>
+    <text class="muted" x="830" y="384" text-anchor="middle" font-size="12">mail server</text>
+  </g>
+  <path class="line driven" d="M641 244 L758 202" marker-end="url(#a-driven)"/>
+  <path class="line driven" d="M641 256 L758 270" marker-end="url(#a-driven)"/>
+  <path class="line driven" d="M629 370 L758 370" marker-end="url(#a-driven)"/>
+
+  <!-- caption -->
+  <text class="muted" x="480" y="502" text-anchor="middle" font-size="14">Arrows show who calls whom at run time. Several adapters can plug into the same port.</text>
+  <text class="muted" x="480" y="524" text-anchor="middle" font-size="14">The hexagon has six sides only to leave room for ports: the number means nothing.</text>
+</svg>
