@@ -483,10 +483,10 @@ Rule kinds (the closed vocabulary; types are an id, a list, `@role` or `*`):
 | `closed-requires-blockers-closed` | a closed `subject` has no `objects` blocker that is not closed (ignored states do not count; a blocker outside the project is `UNKNOWN`) |
 | `grouping-exists` | the project has ≥ `min` (default 1) groupings (milestones) whose name matches the regex `match`, case-insensitive |
 | `grouping-contains` | each grouping (milestone) holds ≥ `min` (default 1) tickets of `subject` |
-| `grouping-covers-attribute` | each grouping (milestone) holds a `subject` ticket for every value of `attribute` (default: all bound values, narrow with `values`), e.g. a Proof on Staging and on Prod |
+| `grouping-covers-attribute` | each grouping (milestone) holds a `subject` ticket for every value of `attribute` (default: all bound values, narrow with `values`), e.g. a Proof on each value of a label group a team chooses to bind (the shipped model binds none) |
 | `grouping-name-forbids` | no grouping (milestone) name matches the regex `match`, or, with `attribute`, contains a value or an alias of that attribute (binding), e.g. a lot never named after an environment |
 
-Any rule may carry `"severity": "warning"` (default `error`): its findings print and export as `WARN`, are counted apart, and never set the exit code, not even with `--strict`. The two environment rules of the template are warnings.
+Any rule may carry `"severity": "warning"` (default `error`): its findings print and export as `WARN`, are counted apart, and never set the exit code, not even with `--strict`. The shipped template's one such rule, `feature-not-named-after-environment`, is a warning.
 | `linked-to` | each `subject` has a `relations` link (`blocks`, `related`, `parent`, `child`) to a ticket of `object` |
 | `linked-or-waived` | the same, unless the section named by `waiver.section` starts with `waiver.match` (a regex); `"waivable": false` removes the waiver |
 | `blocked-by-any` / `blocked-by-all-in-grouping` | a `subject` is blocked by at least one / by every `objects` ticket of its grouping; `where` / `objects_where` (`{attribute, value}`) narrow either side, e.g. Prod Proofs blocked by the Staging Proofs of their lot |
@@ -503,10 +503,10 @@ parent comes back as `spike-under-story  ZZ-3  FAIL  no linked Story`.
 #### Reports: what is in staging, what is in prod
 
 A model may declare `generic.reports` (grouping, subject type, attribute to split by).
-The shipped template declares one: per lot (milestone) and per Environment, the
-Proofs Done over the Proofs, `✔` all Done, `⧗` some open, `-` none. A Linear milestone
-carries no label, so the environment is read from the Proofs, never declared on the
-lot:
+The shipped template declares none: a Proof says where it will be shown in its body
+(dev, staging, prod, none mandatory), so no label splits the Proofs by environment. A model
+that does carry such a label can declare a report: per grouping (milestone) and per value,
+the Proofs Done over the Proofs, `✔` all Done, `⧗` some open, `-` none. Example (made up):
 
 ```text
 report lot-environments  Per lot and per environment: Proofs Done / Proofs.

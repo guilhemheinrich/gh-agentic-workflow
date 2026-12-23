@@ -21,10 +21,8 @@ project
    │   └─ Technical task (sub-issue)          complexity 1..3, the dev tickets that merge
    ├─ Bug                                     the problem, described
    │   └─ Technical task (sub-issue)          its fix
-   ├─ Proof  Staging                          the human face of the proof
-   │   ├─ Proof (sub-issue)                   ONE fact or question
-   │   └─ Proof (sub-issue)
-   └─ Proof  Prod                             blocked by the Staging Proof
+   └─ Proof                                   the human face of the proof; says where it is shown
+       ├─ Proof (sub-issue)                   ONE fact or question
        └─ Proof (sub-issue) …
 ```
 
@@ -60,7 +58,7 @@ Blocker only when its cause is out of the team's hands.
 | 2 | Do you need someone outside the team to **do** something: grant an access, deliver a piece of work, intervene? | Blocker | [`blocker.md`](../templates/tickets/blocker.md) |
 | 3 | Do you need someone to **tell** you something: a decision, an information? | Question | [`question.md`](../templates/tickets/question.md) |
 | 4 | Do we not know yet what to do, and is it ours to find out, within a time-box? | Research | [`research.md`](../templates/tickets/research.md) |
-| 5 | Must we show that one thing works on an environment, by running something (a command, a browser session) rather than by writing code? | Proof | [`proof.md`](../templates/tickets/proof.md), sub-issues [`proof-fact.md`](../templates/tickets/proof-fact.md) |
+| 5 | Must we show that one thing works, by running something (a command, a browser session) rather than by writing code? | Proof | [`proof.md`](../templates/tickets/proof.md), sub-issues [`proof-fact.md`](../templates/tickets/proof-fact.md) |
 | 6 | Otherwise: work that ends in a merge (a slice of a feature, the fix of a Bug, a version upgrade, debt, tooling, infra, a data migration). | Technical task | [`technical-task.md`](../templates/tickets/technical-task.md) |
 
 ## Question or Blocker: what is asked, not how urgent it is
@@ -104,8 +102,8 @@ team with an internal owner who chases.
 | Blocker | can you name who must act, what, and who waits? | the deploy account lacks read access to the prod namespace | a red test on our own code (Bug or Technical task) |
 | Question | can you write it in one sentence and name who decides? | « Do we bill at COMPLETED or at ACCEPTED? » | « please do X » (Blocker) |
 | Research | is the deliverable a written decision or a proof of concept, never shipped code? | « Which queue library? », half a day, written decision | something someone else will tell us (Question) |
-| Proof | is the work to run something and look at the result, with no code to write? | « the invitation opens as an invite in the mail client », on staging | writing the e2e test that will prove it (Technical task) |
-| Technical task | does it end in a merge? | upgrade the runtime from Node 20 to 22 | running the upgraded service on staging and reading its version (Proof) |
+| Proof | is the work to run something and look at the result, with no code to write? | « the invitation opens as an invite in the mail client » | writing the e2e test that will prove it (Technical task) |
+| Technical task | does it end in a merge? | upgrade the runtime from Node 20 to 22 | running the upgraded service and reading its version (Proof) |
 
 ## Bug: a problem, fixed by Technical tasks
 
@@ -189,38 +187,39 @@ signal that a cut is wrong. The 8 is the `max` of that rule.
 - A **feature is a project milestone**. Its description says what it delivers
   and holds the acceptance criteria. It holds the dev tickets, the Technical
   tasks for infrastructure prerequisites (Helm values, secrets, migrations,
-  feature flags) and a **Proof on each environment it concerns**. It is **never
+  feature flags) and the **Proofs** that show it works. It is **never
   named after, or split by, an environment**: « Deposit files on staging » and
   « Deposit files on prod » are not two features; the feature is « Deposit
-  files », and the environment lives on its Proofs. `verify` raises both as
-  **warnings**, never as errors: `feature-not-named-after-environment` and
-  `feature-proved-on-each-environment`. The environments are not hardcoded: they
-  are the `values` and `aliases` of the `environment` attribute in the binding.
-- A feature has **one proof per environment, and it is never partial**: the
+  files », and where it is shown lives on its Proofs. `verify` raises a feature
+  named after an environment as a **warning**, never an error
+  (`feature-not-named-after-environment`, a word list in the rule).
+- A feature's Proofs are **never partial**: each
   top-level Proof is **blocked by every dev ticket of the milestone**
   (`proof-blocked-by-whole-feature`). A later merge in the same milestone can
   break what held on its own, so we wait until everything is developed, then
   prove. Adding a dev ticket to a proved feature reopens its Proofs, or moves the
-  ticket to the next feature. The Prod Proof is blocked by the Staging Proof
-  (`prod-proof-after-staging`).
+  ticket to the next feature.
 - A **top-level Proof is the human face**: the product owner opens it and reads,
-  in a few lines, where we stand and what will be proved. It carries the
-  **Environment** label (Staging or Prod, single choice, Proofs only). It does
+  in a few lines, where we stand, what will be proved and **where it will be shown**.
+  The place is **flexible and written in the body** (« Where it will be shown »):
+  dev before the push, staging, prod, or another place. No environment is
+  mandatory, and there is **no Environment label**. Some things cannot be proved
+  on staging (a mail provider with no sandbox: prod), some are proved in dev
+  before pushing. Example (made up): « The invoice PDF opens in the viewer » is
+  shown in dev, before the push; « The provider delivers the invitation » is
+  shown in prod. No Proof is blocked by another because of its place. It does
   **not** hold the observations.
 - The observations live in **sub-issue Proofs**, one per **fact or question**.
-  Example (made up), on the Staging Proof of « Deposit files »: sub-issue « A PDF
+  Example (made up), on a Proof of « Deposit files » shown on staging: sub-issue « A PDF
   under 10 MB is accepted » and sub-issue « A PDF over 10 MB is refused with the
   size message ». Never « the deposit accepts and refuses correctly » in one
   ticket: if the title needs « and », it is two sub-issues. A top-level Proof
   without sub-issues is an error (`proof-has-subproofs`) and it cannot be Done
   before its sub-issues are (`done-proof-needs-done-subproofs`). The sub-issues
-  inherit the environment from their parent and are not held to the blocking
+  are shown where their parent says and are not held to the blocking
   rules of the parent.
-- A feature is « in staging » when its top-level Staging Proofs are all Done,
-  « in prod » when its Prod Proofs are: `verify` prints it per feature
-  (`Staging ✔ 1/1   Prod ⧗ 0/1`), so what is in staging and what is in prod
-  reads at a glance and cannot drift from what was proved (a milestone name can
-  lie, a Done Proof cannot).
+- A Done Proof says that its facts were shown, where its body says. It no longer
+  stands for « in staging » or « in prod »: that is a question for the Git host.
 - An issue has one milestone and a milestone belongs to one project. A feature
   that spans teams is fine; one that spans projects is not a feature.
 - The proof is a **comment on the sub-issue**: a screenshot taken by a Playwright
@@ -274,7 +273,7 @@ staging  ◀── ONE merge ──  feature/tt-210-deposit-files        branch 
    PR opens when the last one lands in the feature branch.
 6. A **simple feature** is one leaf and has no feature branch: it merges into
    `staging` and is Done when that merge is green.
-7. The Staging Proof starts when the integration task is Done (it is already
+7. A Proof shown on staging starts when the integration task is Done (it is already
    blocked by it through `proof-blocked-by-whole-feature`).
 8. **Every PR links its tickets** (`pr-links-its-tickets`): leaf or integration,
    its description lists each ticket it implements as `[TT-NNNN](<issue url>)`,
@@ -303,13 +302,12 @@ production until the infra team grants us access. »
 
 ## Labels
 
-Three **workspace** label groups, so every team and every workspace template can
+Two **workspace** label groups, so every team and every workspace template can
 use them:
 
 - **Type**, single choice: the six types. Each template applies its own, so a
   ticket created from « Bug » carries Bug without anyone adding it.
 - **Addressee**, single choice, on Question and Blocker only.
-- **Environment**, single choice (Staging, Prod), on top-level Proofs only.
 
 The complexity is not a label: it is Linear's `estimate`.
 
@@ -328,7 +326,7 @@ Three traps of `save_issue`:
 | 2 | Pick the team: the one that must answer or act, or that owns the work | `list_teams` |
 | 3 | Create from the template, no description | `save_issue` with `team`, `title`, `template` |
 | 4 | Fill the sections, « In plain words » first | `save_issue` with `id` and `patch` |
-| 5 | Type label, and Addressee for Question and Blocker, Environment for a top-level Proof | `addLabels` |
+| 5 | Type label, and Addressee for Question and Blocker | `addLabels` |
 | 6 | Dependencies: a Proof is blocked by every dev ticket of its milestone | `blockedBy` / `blocks` |
 | 7 | **Complexity** for a Technical task (split it if above 3); project, milestone; parent for a sub-issue | `estimate`, `project`, `milestone`, `parentId` |
 | 8 | Read back; do not conclude while a step is missing | `get_issue` |
