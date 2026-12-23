@@ -36,6 +36,7 @@ English, give the meaning of the labels in one or two sentences under the diagra
 |---|---|
 | No path: "explain SOLID", "what is ISP", "DIP vs DI" | Teach |
 | A project path, optionally one principle: `<path> [srp\|ocp\|lsp\|isp\|dip]` | Explore |
+| Examples in "my code" asked for, with no path | Ask which path (the current workspace, if there is one), then Explore |
 | A path that does not exist or holds no source code | Say so, offer Teach |
 
 ## When not to use
@@ -70,8 +71,9 @@ Start a full tour with the overview diagram and end it with the guardrail
 **Read-only.** Nothing is written, moved or deleted in the explored project; no
 build, test, install or formatter is run there. Git is used only to read (`log`,
 `show`, `blame`, `diff`, `ls-files`), and `status` only as
-`git --no-optional-locks status --short`, because a plain `git status` may rewrite
-the index. In a git repository, run that status before starting and again at the end.
+`git -c core.fsmonitor=false --no-optional-locks status --short`, because a plain
+`git status` may rewrite the index or wake a file-system monitor. In a git
+repository, run that status before starting and again at the end.
 
 ### Steps
 
@@ -82,7 +84,9 @@ the index. In a git repository, run that status before starting and again at the
      exist).
    - A single file: that file is the subject. Its project (the nearest enclosing
      repository or package root) is read as far as the deciding tests need: callers,
-     implementations, other branch sites. Findings are located in the file.
+     implementations, other branch sites. Findings are located in the file. With no
+     enclosing root, the file's directory is the base for paths, and what cannot be
+     checked beyond it goes to "not verified".
    - A large project or a monorepo: pick the part that holds the core logic. A claim
      that reaches outside it ("no caller", "one implementation", "no test double") is
      either checked across the whole repository or listed under "not verified".
@@ -97,8 +101,8 @@ the index. In a git repository, run that status before starting and again at the
    the opposite verdict. If that case wins, drop the finding or flip it. A candidate
    that fails the test of one principle and passes the test of another principle in
    scope is filed under the other.
-5. **Select.** At most two examples and two counter-examples per principle: the ones
-   that teach the most. A principle, or one side of it (examples, counter-examples),
+5. **Select.** At most two examples, two counter-examples and one guardrail finding
+   per principle: the ones that teach the most. A principle, or one side of it (examples, counter-examples),
    with nothing that survives steps 3 and 4 gets "nothing convincing found", with
    what was searched and read.
 6. **Check the citations.** Reopen each `file:line` you cite and confirm that line
@@ -108,15 +112,16 @@ the index. In a git repository, run that status before starting and again at the
 ### The test that decides
 
 The test is the definition of the principle, applied to the code. Surface patterns
-(repetition, size, an `instanceof`) raise or lower confidence; they never decide.
+(repetition, an `instanceof`, a long file) point at candidates and may strengthen a
+verdict; they never decide.
 
 | | Counter-example when | Example when | Easily mistaken for a counter-example |
 |---|---|---|---|
 | S | two actors can be named, and the module holds code that each of them would ask to change | concerns owned by different actors sit in different modules (a dependency between the two is fine) | a long file; code that "does several things" for the same people |
-| O | adding a variant that has occurred, or is concretely expected, means editing this unit instead of adding code beside it | adding a variant is new code plus its registration; the consuming unit stays untouched | one branch in a factory or at the composition root; a branch over a closed set |
-| L | an implementation breaks a promise of the contract it stands for (state the promise) | each implementation read keeps the contract's promises, and callers use them through the contract | any `instanceof`; "is a" in plain language |
-| I | a caller is made to depend on a declared contract wider than what it calls | each caller's declared dependency holds what it calls and little else | a member nobody calls (dead code); a class with many methods; a duck-typed parameter |
-| D | a policy module names a technical detail in its source | the policy depends only on an abstraction that names no technical detail; the detail conforms to it | any `new`; "not injected" (injection is a technique, DIP is the direction) |
+| O | adding a variant that has occurred, or is concretely expected, means editing this unit instead of adding code beside it | adding a variant is new code plus its registration; the consuming unit stays untouched | a branch that only selects or wires, in a factory or at the composition root; a branch over a closed set |
+| L | an implementation breaks a promise of the contract it stands for (state the promise) | at least two implementations (a test double counts) keep the contract's promises, and callers use them through the contract | any `instanceof`; "is a" in plain language |
+| I | a caller is made to depend on a declared contract wider than what it calls | each caller's declared dependency holds what it calls and little else | a class with many methods; an undeclared, duck-typed parameter |
+| D | a policy module names a technical detail in its source, or imports its abstraction from a technical module | the policy depends only on an abstraction that neither names nor lives with a technical detail; the detail conforms to it | any `new`; "not injected" (injection is a technique, DIP is the direction) |
 
 "Policy" is the rule or algorithm the code exists for: a business rule, or the core
 algorithm of a tool. Details per principle, and what strengthens or weakens each
@@ -134,8 +139,11 @@ Every finding has these five parts. One missing: it is not reported.
 | Strongest counter-argument | the best case for the opposite verdict |
 | Confidence | `high`: the code read settles the deciding test, and the counter-argument fails on what the code shows. `medium`: the code is read, and the verdict holds under one hypothesis the code cannot show (who the actors are, whether a variant will come); the "why" states that hypothesis |
 
-A candidate whose opposite reading is about as likely is not a finding. It may become
-the closing question.
+Confidence says how settled the verdict is, not how much it matters: say in the
+"why" or the counter-argument when a settled counter-example costs nothing today.
+A candidate whose opposite reading is about as likely, or whose test cannot be
+applied (an untyped dictionary passed around declares nothing), is not a finding. It
+may become the closing question.
 
 ### What the report is
 
