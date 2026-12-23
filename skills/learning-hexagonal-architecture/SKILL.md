@@ -69,7 +69,8 @@ Never describe a diagram the user cannot see as if they could.
 
 ## Explore mode
 
-Read `references/exploration.md` and follow it. Its non-negotiable points:
+Read `references/exploration.md` and follow it; it says which other reference files to
+load. Its non-negotiable points:
 
 - **Read-only** in the target project.
 - **A search hit is only a candidate**: read the code before judging.

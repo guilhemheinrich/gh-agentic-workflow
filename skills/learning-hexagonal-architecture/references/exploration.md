@@ -1,7 +1,11 @@
 # Exploration mode — examples and counter-examples in a real project
 
 Input: a project path, and optionally the modular option. Output: a short report in the
-conversation. The goal is to **teach with the learner's own code**, not to audit it: a few
+conversation.
+
+Read `theory.md` first: it is the yardstick every finding is judged against. With the
+modular option, read `modular-variant.md` too. Their teaching order does not apply here:
+in a report, a concept is explained in one sentence at the first finding that needs it. The goal is to **teach with the learner's own code**, not to audit it: a few
 well-chosen, verified findings beat a complete inventory.
 
 ## Rules
@@ -21,8 +25,11 @@ well-chosen, verified findings beat a complete inventory.
 6. **The report explains; it does not prescribe.** A finding says what the code does and
    what that shows. Fixes, refactoring plans and exercises are given only when the learner
    asks for them afterwards.
-7. **Stay on the pattern.** Something else noticed on the way (a misconfigured linter, a
-   bug, a style issue) gets one line under "Not covered" at most. Do not investigate it.
+7. **Stay on the pattern.** Something else noticed on the way (a bug, a style issue, a
+   tool that does not seem to run) gets one line under "Not covered" at most. Do not
+   investigate it. A boundary rule the project wrote for itself (lint configuration,
+   architecture test) is different: it states the project's own claim, so cite it as
+   context for a finding, without checking whether the tool enforces it.
 
 ## Procedure
 
@@ -67,6 +74,11 @@ Modular option, in addition:
 | Cycle (counter-example) | two modules importing each other, directly or through a third |
 | Cross-module port | an interface declared in the consuming module and implemented by an adapter that calls the other module's public API |
 | Unnamed module | a `shared` / `common` folder holding business rules |
+
+What counts as a module's public API depends on the stack. Use what the project declares:
+an entry file, a package `exports` map, a visibility modifier, or the export list of a
+dependency-injection module. Importing something the module does not declare public is the
+breach; importing what it does declare is not, even when the import path is long.
 
 ### 3. Read before judging
 
@@ -120,12 +132,19 @@ Recurring judgment calls, with the counter-argument that deserves to be stated:
 - *No ports at all in a CRUD area.* Not a counter-example. The pattern does not apply.
 - *Folder names without the substance* (a `domain/` folder that imports the ORM). A strong
   counter-example precisely because of the claim.
+- *A cross-module port placed in a shared folder*, implemented directly by the providing
+  module. The consumer does depend on an abstraction, not on the other module: an example
+  of the boundary. Counter-argument: the contract belongs to nobody, and the shared folder
+  grows with every such need. Usually `medium`.
 
 ### 5. Select and report
 
 Keep the findings that teach the most: at most **three examples and three
 counter-examples**, strongest first, each one illustrating a *different* idea. Mention in
-one line how many other candidates were read and set aside.
+one line how many other candidates were opened, read and set aside.
+
+With the modular option the budget is the same three and three, shared between the plain
+pattern and module boundaries; the verdict gets one sentence on the modules.
 
 Report shape, in the learner's language:
 
@@ -146,12 +165,17 @@ far. Name the areas actually read.
 **Not covered** — areas not read, questions left open.
 ```
 
-Length: the whole report fits on one screen and a half (about 400 words, diagram excluded).
-Quote at most a few lines of code per finding; the `file:line` is there to be opened.
+The six fields are a content requirement, not a form: where, kind, what and why read as
+one or two sentences; the counter-argument and the confidence are labelled, as above.
+
+Length: about 500 words, diagram and paths excluded. When every path shares a long prefix,
+state it once ("paths are under `apps/backend/src/`") and cite the rest. Quote at most a
+few lines of code per finding; the `file:line` is there to be opened.
 
 ### The diagram
 
-Draw **what was actually found**, with the project's real names, not the textbook picture.
+Draw **what was actually found**, with the project's real names, not the textbook picture
+(the SVGs in `assets/` belong to teach mode).
 Include it when it shows something a sentence does not: an arrow pointing the wrong way, a
 module cycle, a port with its two adapters. Skip it when the findings are unrelated points.
 
