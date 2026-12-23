@@ -273,6 +273,10 @@ class DeliveryJobs:
         model = atlas_config.get_delivery(slug, self.config_path) or delivery.default_model()
         return model, model_hash(model)
 
+    def model_source(self, slug):
+        """"config" when the project declares its model, else "default" (the page then says so)."""
+        return "config" if atlas_config.get_delivery(slug, self.config_path) else "default"
+
     def _previous(self, slug):
         row = self.store.snapshot_row(slug) or {}
         return json.loads(row["extras_json"]) if row.get("extras_json") else None
@@ -288,6 +292,7 @@ class DeliveryJobs:
 
     def _run(self, slug):
         model, digest = self.current_model(slug)
+        source = self.model_source(slug)
         previous = self._previous(slug)
         reuse = previous if previous and previous.get("model_hash") == digest else None
         kept = {p["url"]: p for d in (reuse or {}).get("delivery", {}).values() for p in d.get("prs", []) if p.get("url")}
@@ -309,11 +314,11 @@ class DeliveryJobs:
         for kind in sorted(clients.not_configured):
             warnings.append({"code": "provider_not_configured", "provider": kind,
                              "reason": scrub(delivery.Clients.reason_not_configured(kind))})
-        if self.current_model(slug)[1] != digest:    # saved while we were running: this result answers an old question
+        if self.current_model(slug)[1] != digest or self.model_source(slug) != source:    # saved while we were running: this result answers an old question
             self.enqueue(slug)
             return
         resolved_at = now_iso()
-        extras = {"resolved": configured, "model": model, "model_hash": digest, "delivery": out, "resolved_at": resolved_at}
+        extras = {"resolved": configured, "model": model, "model_source": source, "model_hash": digest, "delivery": out, "resolved_at": resolved_at}
         self.store.save_snapshot(slug, json.dumps(extras, ensure_ascii=False), resolved_at, json.dumps(warnings, ensure_ascii=False))
 
     @staticmethod

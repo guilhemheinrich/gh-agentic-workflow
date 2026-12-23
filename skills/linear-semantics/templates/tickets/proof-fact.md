@@ -11,10 +11,11 @@ screenshot.
 ```markdown
 ## In plain words, with an example
 
-<The one fact or question, in one sentence. E.g. « On staging, an invitation opens as an invite in the mail app. »>
+<The one fact or question, in one sentence. E.g. « An invitation opens as an invite in the mail app. »>
 
 ## How to prove it
 
+* Where: <the place named by the parent Proof: dev, staging, prod or other>
 * Kind of proof: command output | screenshot (Playwright or browser session)
 * Path or command: <URL and persona, or the exact command>
 * What it does: <one sentence>
@@ -26,7 +27,7 @@ If proving needs code first (an e2e test, a script), that code is a Technical ta
 
 Posted as one comment:
 
-* Screenshot: the screen on the environment, URL visible.
+* Screenshot: the screen where the fact is shown, URL visible.
 * Command: the command, what it does, its real output, the date and the deployed version.
 * A code excerpt is not enough: it proves the code exists, not that it runs.
 

@@ -211,6 +211,21 @@ class DeliveryRoutesTest(unittest.TestCase):
 
     # ---- GET /report -------------------------------------------------------------------------
 
+    def test_a_model_without_stages_is_not_saved(self):
+        for body in ({}, {"code_types": ["Bug"]}, {"model": {}}):
+            with self.subTest(body=body):
+                self.assertEqual(self.put(body)[0], 400)
+        self.assertEqual(self.jcall("GET", "/api/delivery-model?project=" + SLUG)[1]["source"], "default")
+
+    def test_report_says_when_the_model_is_not_declared(self):
+        notice = '"undeclared": true'
+        self.call("GET", "/report?project=" + SLUG)
+        self.jobs.drain()
+        self.assertIn(notice, self.call("GET", "/report?project=" + SLUG)[2])
+        self.put(VALID_MODEL)
+        self.jobs.drain()
+        self.assertIn('"undeclared": false', self.call("GET", "/report?project=" + SLUG)[2])
+
     def test_report_backfills_the_project_first_and_asks_for_a_run(self):
         self.assertIsNone(self.store.project_row(SLUG))                   # never opened in the graph view
         status, ctype, html = self.call("GET", "/report?project=" + SLUG)

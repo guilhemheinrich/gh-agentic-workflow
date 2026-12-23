@@ -42,7 +42,7 @@ milestone means is [`linear-semantics`](../linear-semantics/SKILL.md).
 The header carries two dates that mean different things: **"Analyse du …"** is when the prose
 (compte-rendu and milestone sentences, the LLM's judgment) was generated, stamped by `build`;
 the **Live** badge is when the ticket states were last read from Linear. The table has a
-**Livraison** column (badge + PR links, `◐` when a ticket's PRs are not all at the same level)
+**Livraison** column (one chip + PR links, or "via N sous-ticket(s)")
 and a **Livraison** filter, and the KPIs gain one count per stage of the model.
 
 Filters are dropdowns with checkboxes and a "Tout cocher / décocher" box on top, never
@@ -52,6 +52,30 @@ tab drive the counts, the progress bar and the table together, and are remembere
 viewer in the browser. The dependency graph and the "blocked by / blocks" columns are not
 in the page on purpose: too heavy for a product reader. Blocking points live in the
 compte-rendu, in words.
+
+## Before you collect: find the declared delivery model
+
+`collect` and `build` refuse to run without an explicit model, because a silent one-stage
+"merged into main" default overwrote correct pages (measured 2026-12-16..18: a scheduled refresh
+rebuilt 13 Modelo pages three times with it). Look for the declared model, in this order:
+
+1. **The live page**: `get_artifact`/`read_artifact` the published artifact and read its
+   `<script type="application/json" id="delivery-model">`; save it to a file and pass it as
+   `--delivery-model FILE`. If it is the one-stage "Mergé dans main" default, do not trust it (it may be
+   the very overwrite described above): go on to the next source.
+2. **The atlas config** entry of the project (`~/.config/linear-atlas/config.json`, read by `collect` on its own).
+3. **`.linear.json`** of the repository (`delivery` key), or the project's config row (e.g. `delivery_env`).
+4. **Ask the user.** Never guess. Modelo convention: staging = merged on branch `staging`; prod =
+   merged on `main` AND contained in a release tag, e.g. `--env staging=staging --env 'prod=main@v*'`.
+
+The Livraison column shows ONE chip per ticket with three values only: the last stage's label
+("En prod"), the other stage's label ("En staging"), and "Hors déploiement" for everything else
+(no PR, PR open, merged outside the stage branches, non-code). A model with 3 or 4 stages shows one label per
+stage. The PR links, the branches that hold each merge and "via N sous-ticket(s)" sit beside the chip.
+The overview legend keeps its finer levels.
+
+After publishing, call `get_artifact` again: if the version is not the one you just published, a
+concurrent writer (another refresh) overwrote it; re-read the live page and reconcile before retrying.
 
 ## Run it
 
@@ -69,7 +93,9 @@ the folder read-only, never put a key on a command line or in a chat.
 #    (`--no-bitbucket` is a deprecated alias). The delivery model (what "staging" and "prod"
 #    mean here) comes from --delivery-model FILE, --env NAME=BRANCH[@TAG], the atlas config
 #    (--config, `~/.config/linear-atlas/config.json`), or the
-#    `delivery` key of ./.linear.json; see "Delivery" below. Default: one stage, merged into main.
+#    `delivery` key of ./.linear.json; see "Delivery" below. With none of them `collect` and
+#    `build` REFUSE to run (no silent default); `--accept-default-model` allows the one-stage
+#    "merged into main" model when that really is the rule.
 #    Docker: `-e GH_TOKEN` is enough on python:3.12-slim (the REST runner needs no `gh`); or run the
 #    same command with python3 on the host. The atlas config is mounted read-only like the credentials.
 docker run --rm -v "$PWD":/work -v "$HOME/.config/linear":/root/.config/linear:ro \
@@ -117,7 +143,7 @@ project declares and the page carries. Nothing about `staging` or `main` is buil
   merged yet) and **merged outside every stage branch** (a feature or release branch).
 - **`code_types`**: only these ticket types, plus any ticket that carries a live PR, enter the
   delivery bar. A Question, Blocker, Research or Proof without a PR never merges code, so it is
-  shown "hors code" and left out of the figures (it still counts in the Linear progress bar).
+  left out of the figures (its chip reads "Hors déploiement" without a PR) (it still counts in the Linear progress bar).
   `untyped` says what a ticket with no type is: `"code"` by default. It is a declared default,
   never an estimate from the title or the text.
 
@@ -140,7 +166,7 @@ Three real shapes, from the sentences users gave:
 
 | Project | Model |
 |---|---|
-| One branch, nothing else | one stage `{"id": "main", "label": "Mergé dans main", "branches": ["main"]}` (the **default** when nothing is declared) |
+| One branch, nothing else | one stage `{"id": "main", "label": "Mergé dans main", "branches": ["main"]}` (only with `--accept-default-model`; never assumed) |
 | `develop` and `main` deploy staging by CI, prod = a tag on `main` | the two stages above |
 | Library published by tag | one stage `{"id": "published", "label": "Publié", "branches": ["main"], "tag": "v*"}` |
 
@@ -149,7 +175,7 @@ Three real shapes, from the sentences users gave:
 ```text
  declared model                         Linear ticket
  (--delivery-model | --env |            attachments (PR URLs)
-  .linear.json | default)                       |
+  atlas config | .linear.json)                  |
         |                                       v
  normalize_model()                      parse_pr_url()  -> provider (GitHub | Bitbucket)
  1..4 stages, repos overrides                   |
@@ -184,7 +210,8 @@ Three real shapes, from the sentences users gave:
 
 **Where it is declared** (first hit wins): `--delivery-model FILE`, then `--env NAME=BRANCH[,BRANCH][@TAGGLOB]`
 (repeatable, lowest stage first, free names; e.g. `--env develop=develop --env staging=main --env 'prod=main@v*'`), then the **atlas config** entry of the URL's project (`--config PATH`, else `$LINEAR_ATLAS_CONFIG`, else
-`~/.config/linear-atlas/config.json`; see `linear-atlas/scripts/atlas_config.py`; skipped without a project URL), then the `delivery` key of `./.linear.json`, then the default.
+`~/.config/linear-atlas/config.json`; see `linear-atlas/scripts/atlas_config.py`; skipped without a project URL), then the `delivery` key of `./.linear.json`. With none of them the run is refused
+(`--accept-default-model` opts into the one-stage default); a model without `stages` counts as none.
 A config file that does not parse stops the run with `error:` and is never rewritten. It is
 written into `extras.json`, then into the page twice: in `payload.delivery.model` and in
 `<script type="application/json" id="delivery-model">`. **A refresh with no config reads it back
@@ -231,10 +258,10 @@ A ticket's level is its **lowest** active PR (declined or superseded PRs are ign
 "prod" only when all its PRs are. A batch PR merged into `develop` and later carried to `main` is
 found by commit ancestry, not by the destination branch of the ticket's own PR. Made-up example:
 PR 395 merged into `develop` as `2244ece`; with stages `staging = [main]`, the ancestry check of
-`2244ece` against `main` fails, so the ticket stays "mergé, aucune étape atteinte".
+`2244ece` against `main` fails, so the ticket stays "mergé, aucune étape atteinte" (chip "Hors déploiement").
 
 Limits: the answer is as of `collect` time unless the viewer has the local forge MCP (next section);
-tickets without an attached PR show `—`; a stage is a branch convention, not proof of a deployment,
+tickets without an attached PR read "Hors déploiement"; a stage is a branch convention, not proof of a deployment,
 whose truth is the Argo sync the `watcher` MCP reads.
 
 ## Origins and the live delivery layer (local forge MCP)

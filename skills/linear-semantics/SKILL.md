@@ -9,8 +9,8 @@ description: >-
   both suggests a model (haiku, sonnet, opus, configurable) and forces a split
   above 3; a Bug describes the problem and is fixed by Technical tasks as
   sub-issues; a feature stays small (about 8 dev tickets at most); each feature
-  has a Proof per environment, blocked by every dev ticket of the milestone
-  (never partial), whose observations live in sub-issue Proofs that each answer
+  has Proofs, each saying where it will be shown (dev, staging, prod: none is
+  mandatory), blocked by every dev ticket of the milestone (never partial), whose observations live in sub-issue Proofs that each answer
   exactly one fact or question. Use when choosing which ticket type to open,
   setting or reading a complexity, splitting a ticket or a milestone, creating
   Linear templates, planning a feature's proofs, or changing the vocabulary the
@@ -36,7 +36,7 @@ as data are [`references/semantics.json`](references/semantics.json), which
 
 A **milestone is a feature**. Its description says what it delivers and holds the acceptance
 criteria. It holds **Technical tasks** (the only tickets that merge), **Bugs** (the problem, fixed
-by Technical tasks as sub-issues) and **one Proof per environment**. There is no Feature and no
+by Technical tasks as sub-issues) and **Proofs**, each saying where it will be shown (dev before the push, staging, prod or elsewhere; no environment is mandatory). There is no Feature and no
 Improvement type.
 
 ## A split is a master ticket and its sub-issues
@@ -57,7 +57,7 @@ Detail: [`references/ticket-types.md`](references/ticket-types.md#a-split-is-a-m
 | 2 | Someone outside the team must **do** something | Blocker | [`blocker.md`](templates/tickets/blocker.md) |
 | 3 | Someone must **tell** us something | Question | [`question.md`](templates/tickets/question.md) |
 | 4 | Ours to find out, within a time-box | Research | [`research.md`](templates/tickets/research.md) |
-| 5 | One thing must be shown working on an environment, by running something | Proof | [`proof.md`](templates/tickets/proof.md), [`proof-fact.md`](templates/tickets/proof-fact.md) |
+| 5 | One thing must be shown working, by running something | Proof | [`proof.md`](templates/tickets/proof.md), [`proof-fact.md`](templates/tickets/proof-fact.md) |
 | 6 | Otherwise: work that ends in a merge | Technical task | [`technical-task.md`](templates/tickets/technical-task.md) |
 
 ## Complexity and the model
@@ -84,8 +84,11 @@ features. Count per milestone before commenting on a plan.
 
 ## Proofs, per feature, never partial
 
-- One top-level Proof per environment (Staging, Prod), **blocked by every dev ticket of the
-  milestone**: no partial proof, it waits until everything is developed. Prod is blocked by Staging.
+- A top-level Proof says **where it will be shown** in its body (dev before the push, staging, prod,
+  or elsewhere). No environment is mandatory and there is no Environment label: some things cannot
+  be proved on staging and are proved in prod, some are proved in dev before pushing. Each is
+  **blocked by every dev ticket of the milestone**: no partial proof, it waits until everything is
+  developed. No Proof is blocked by another because of its place.
 - The top-level Proof is for the product owner: a little context, what will be proved, where we
   stand. The observations are **sub-issue Proofs, one fact or one question each**: if the title
   needs « and », split it. Example (made up): « A PDF under 10 MB is accepted » and « A PDF over
@@ -151,6 +154,5 @@ no argument, a pilot session checks the project it is subscribed to. It reads, i
 ## Changing the vocabulary
 
 Edit `references/semantics.json` (or write a rules overlay with `linear_deps.py verify --init-rules`):
-rule `max` values (`complexity-max-unsplit` 3, `feature-stays-digestible` 8, `feature-has-one-master` 1), `model_hints`,
-environments. Then `verify` reports against the new vocabulary; the engine and its tests stay in
+rule `max` values (`complexity-max-unsplit` 3, `feature-stays-digestible` 8, `feature-has-one-master` 1), `model_hints`. Then `verify` reports against the new vocabulary; the engine and its tests stay in
 `linear-atlas`.

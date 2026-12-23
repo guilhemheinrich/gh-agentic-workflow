@@ -67,7 +67,7 @@ pilot's job is to find it, use it, and propose what is missing.
 **Apply the work's semantics.** When the work is tracked in Linear, the pilot reads
 [`linear-semantics`](../linear-semantics/SKILL.md) (`references/semantics.json`) before
 splitting or briefing anything, and applies it: the ticket types, the complexity that
-forces a split, a Proof per environment, and the **delivery rules** (`generic.delivery`):
+forces a split, Proofs that say where they are shown, and the **delivery rules** (`generic.delivery`):
 a feature is an integration task with its own branch, its leaves target that branch, one
 merge into `staging`, and a dev ticket is Done only when accepted by the receiving branch
 with the pipeline green. Those delivery rules are not machine-checked: the pilot is the
