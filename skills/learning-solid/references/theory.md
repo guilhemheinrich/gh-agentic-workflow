@@ -24,8 +24,8 @@ Overview diagram: `../assets/overview.svg`.
 | Invariant | A property that always holds for an object (`balance >= 0`). |
 | Syntactic subtype | A type assignable to the base type: it compiles. |
 | Behavioural subtype | A subtype that also keeps the parent's contract: what LSP requires. |
-| High-level module | Business policy (`PlaceOrder`). |
-| Low-level module | Technical detail (database, HTTP, e-mail). |
+| High-level module | Policy: a business rule (`PlaceOrder`), or the core algorithm of a tool. |
+| Low-level module | Technical detail that the policy directs (database, HTTP, e-mail). |
 | Port | An interface defined by the high-level module to state what it needs. |
 
 ## S: Single Responsibility
@@ -79,11 +79,12 @@ Diagram: `../assets/ocp.svg`.
 
 ## L: Liskov Substitution
 
-**Any behavioural subtype must be able to replace its base type without altering
-correctness.** In contract terms: preconditions not strengthened, postconditions not
-weakened, invariants preserved, parameters contravariant, return types covariant, no
-new exceptions, and the history constraint (a subtype may not allow state changes the
-base type forbids).
+**Any subtype must be able to replace its base type without altering correctness:
+it must be a behavioural subtype.** In contract terms: preconditions not
+strengthened, postconditions not weakened, invariants preserved, parameters
+contravariant, return types covariant, no exception outside those the base contract
+allows (a subtype of an allowed exception is fine), and the history constraint (a
+subtype may not allow state changes the base type forbids).
 
 ```ts
 class Rectangle {
@@ -174,7 +175,7 @@ Three notions that are often confused:
 |---|---|
 | DIP | A principle: the direction of dependencies in the source code. |
 | Dependency injection | A technique: the implementation is supplied from outside. It serves DIP without guaranteeing it, and is one form of IoC. |
-| Inversion of control | A wider notion: a framework calls your code. |
+| Inversion of control | A wider notion: a decision your code used to make (when to run, which dependency to build) is made from outside. A framework calling your code is the best-known form. |
 
 Injecting a concrete `MySqlClient` through the constructor is dependency injection
 with no inversion: the business rule still names the technology.
@@ -196,4 +197,6 @@ Diagram: `../assets/dip.svg`.
 
 **Guardrail.** Applied mechanically, the principles produce over-engineering: an
 interface for a single implementation, an abstraction with no variation. Create the
-abstraction when a second variation appears or when the tests require it.
+abstraction when a second variation appears or when the tests require it. A port in
+front of a technical detail, like `OrderRepository`, earns its place with a single
+adapter as soon as the business rule has to be tested without the database.

@@ -1,13 +1,14 @@
 # Exploration mode: signals, deciding tests, report
 
 For each principle: where to look (signals), what to read before judging, the test
-that decides, and what looks like a finding but is not. A signal produces
-**candidates**. Only reading the code produces a verdict. Signals are described, not
-scripted: turn each into a search that fits the language of the project.
+that decides, what makes the verdict stronger, and what looks like a finding but is
+not. A signal produces **candidates**. Only reading the code produces a verdict.
+Signals are described, not scripted: turn each into a search that fits the language
+of the project.
 
 Classes are not required. In code without them, read "module" as file or package,
-"interface" as any contract a caller relies on (a function type, a protocol, an
-implicitly satisfied interface, a duck-typed parameter), and "subtype" as any
+"contract" as what a caller is entitled to expect from what it receives (a declared
+interface, a protocol, a function type, documented behaviour), and "subtype" as any
 implementation of that contract.
 
 ## S: Single Responsibility
@@ -16,74 +17,92 @@ implementation of that contract.
 |---|---|
 | Signals | Large files; imports from unrelated areas in one module (persistence + rendering + pricing); names like `Manager`, `Utils`, `Helper`, `Service` with many public methods; history, when available: `git log --format=%s -- <file>` showing unrelated subjects. |
 | Read | The public methods of the module, grouped by **who would ask for that group to change**. |
-| Counter-example when | You can name at least two actors, and one plausible change asked by the first that risks breaking what the second relies on. |
-| Example when | Two concerns that different actors own sit in separate modules, and a change to one cannot touch the other. |
+| Counter-example when | Two actors can be named, and the module holds code that each of them would ask to change. |
+| Example when | Concerns owned by different actors sit in different modules. One may depend on the other: a renderer that reads the invoice it renders is still a separate responsibility. |
+| Stronger when | A plausible change asked by one actor would touch code the other relies on; history shows unrelated reasons for the edits. |
 | Not a finding | A long file serving one actor. An orchestrator that only delegates. "It does several things" with nobody different asking for them. |
 
 An actor is a group of people with their own reasons to ask for a change: a team, a
 business function, or a distinct group of users (the users of one language of a
-multi-language tool). Actors are rarely visible in code. Name them as a hypothesis,
-and cap confidence at `medium` unless history, ownership files or comments back them.
+multi-language tool). Actors are rarely visible in code: an SRP verdict is `medium`
+at most, with the actors stated as its hypothesis, unless history, ownership files or
+comments name them. With nothing pointing to two actors, there is no finding.
 
 ## O: Open/Closed
 
 | | |
 |---|---|
-| Signals | `switch` or `if`/`else if` chains on a kind, type tag, extension or `instanceof`; the same discriminant tested in several places; on the positive side: registries, lookup tables, strategy lists, plugin interfaces. |
-| Read | Every site that branches on the same discriminant (count them), and what adding one more variant would require editing. History helps: has a variant actually been added? |
-| Counter-example when | The same discriminant is branched on in two or more places, and a variant has been added or plausibly will be. |
-| Example when | Adding a variant is one new unit plus one registration line, and the consuming code stays untouched. |
-| Not a finding | A single branch at the composition root or in a factory: that is where the choice is meant to live. A branch over a closed set that never grows (a compiler-checked exhaustive union is a deliberate alternative: closed set of types, open set of operations). |
+| Signals | `switch` or `if`/`else if` chains on a kind, type tag, extension or `instanceof`; on the positive side: registries, lookup tables, strategy lists, plugin interfaces. |
+| Read | The unit that branches, and what adding one more variant would require editing. History helps: has a variant actually been added, and what did that commit touch? |
+| Counter-example when | Adding a variant that has occurred, or is concretely expected, means editing this unit instead of adding code beside it. One branch site is enough. |
+| Example when | Adding a variant is new code plus its registration, and the consuming unit stays untouched. |
+| Stronger when | The same discriminant is tested in several places; a past commit that added a variant had to edit them. |
+| Not a finding | A branch at the composition root or in a factory: that is where the choice is meant to live. A branch over a closed set that does not grow (a compiler-checked exhaustive union is a deliberate alternative: closed set of types, open set of operations). A branch whose default already handles new variants. |
 
 ## L: Liskov Substitution
 
 | | |
 |---|---|
-| Signals | `extends`, `implements`, overrides; implementations that throw "not implemented" / "unsupported", return early or do nothing; callers that test `instanceof`, a type name or a kind field on a value they received as the base type. |
-| Read | The base contract (signature, documentation, tests, what callers assume), then each override, then at least one caller. |
-| Counter-example when | You can state the promise of the base type that an implementation breaks, and point at a caller that relies on it (or that already works around it). |
-| Example when | Several implementations, a null object included, are used through the base type by a caller that never asks which one it holds. |
-| Not a finding | `instanceof` on error types or on a discriminated union. An abstract method that throws in the abstract base. A subtype that merely adds methods. |
+| Signals | `extends`, `implements`, overrides, several implementations of one contract; implementations that throw "not implemented" / "unsupported", return early or do nothing; callers that test `instanceof`, a type name or a kind field on a value they received as the base type. |
+| Read | The contract (signatures, documentation, tests, what callers assume), then each implementation you judge. |
+| Counter-example when | An implementation breaks a promise of the contract. State the promise, and where it comes from. |
+| Example when | Each implementation you read keeps the promises of the contract, and callers use them through it. A null object qualifies only if doing nothing is within the contract. |
+| Stronger when | A caller relies on the broken promise, or already works around it with a type check. |
+| Not a finding | `instanceof` on error types or on a discriminated union. An abstract method that throws in the abstract base. A subtype that adds methods without breaking an invariant or the history constraint of its base (a mutable subtype of a read-only base does break it). An exception that is a subtype of one the contract allows. |
 
-No inheritance and no shared contract with several implementations: LSP is not
-applicable here. Say so; do not stretch it.
+A caller that never asks which implementation it holds proves nothing by itself:
+`stretch(r: Rectangle)` never asks either. No contract with at least one
+implementation standing in for it: LSP is not applicable here. Say so; do not
+stretch it.
 
 ## I: Interface Segregation
 
 | | |
 |---|---|
 | Signals | Interfaces or abstract types with many members; parameters typed as a whole service, a whole config or a whole request when one field is used; test doubles that stub many members the test never exercises; implementers with empty or throwing methods (an LSP symptom that hints at a fat interface). |
-| Read | For the candidate interface, a small matrix: each caller, and the members it really uses. |
-| Counter-example when | Two callers use disjoint subsets, or one caller uses a small subset while the rest changes for reasons that are not its own. |
-| Example when | Each caller receives a type that holds what it calls and little else. |
-| Not a finding | A member nobody calls: that is dead code. A large interface whose callers all use most of it. A class with many methods (ISP is about what callers depend on, not about the implementer). |
+| Read | For the candidate contract, a small matrix: each caller, the type it declares it needs, and the members it really uses. |
+| Counter-example when | A caller is made to depend on a declared contract wider than what it calls: its parameter or field type, a required base class, a runtime type check, or a fixture it must build. |
+| Example when | Each caller's declared dependency holds what it calls and little else. |
+| Stronger when | Different callers use different parts of the same contract; the unused part changes for reasons that are not the caller's; its tests must stub members it never calls. |
+| Not a finding | A member nobody calls: that is dead code. A large contract whose callers all use most of it. A class with many methods (ISP is about what callers depend on, not about the implementer). A duck-typed parameter: a caller that only calls `print()` on whatever it receives depends on `print()` alone, whatever else the object can do. |
 
 "No caller" is a claim about the whole codebase: say which directories were searched.
 
 ## D: Dependency Inversion
 
-First locate the two levels **in this codebase**: where the business policy lives, and
-where the technical details live (database, HTTP, file system, framework, vendor SDK).
-A codebase that is all glue or all tooling may have no policy layer worth the name:
-then DIP has little to say, and that is the result.
+First locate the two levels **in this codebase**. The policy is the rule or algorithm
+the code exists for: a business rule in an application, the core algorithm in a tool
+(a compiler's passes, a graph traversal). The details are what the policy directs:
+database, HTTP, file system, framework, vendor SDK. Code that is only glue between
+two details has no policy; then DIP has little to say, and that is the result.
 
 | | |
 |---|---|
-| Signals | Imports of drivers, ORM, HTTP clients, file system or SDKs in policy modules; `new` of such classes there; on the positive side: an interface declared next to the policy, implemented in a technical module, and wired in one place. |
-| Read | The imports of the policy module, where the abstraction is **declared**, and whose vocabulary it speaks (the need of the policy, or the vendor's API). |
-| Counter-example when | A policy module names a technical detail in its source: an import, a concrete type, a `new`. This holds when the concrete infrastructure class arrives through the constructor (injected, not inverted), and when the interface is declared by the infrastructure side and imported by the policy. |
-| Example when | The abstraction is owned by the policy side and shaped by its need; the technical module imports it and implements it. |
+| Signals | Imports of drivers, ORM, HTTP clients, file system or SDKs in policy modules; `new` of such classes there; on the positive side: an abstraction next to the policy, satisfied by a technical module, and wired in one place. |
+| Read | The imports of the policy module, where the abstraction is declared, and whose vocabulary it speaks (the need of the policy, or the vendor's API). |
+| Counter-example when | A policy module names a technical detail in its source: an import, a concrete type, a `new`. This holds when the concrete class arrives through the constructor (injected, not inverted). |
+| Example when | The policy depends only on an abstraction that names no technical detail, and the detail conforms to it: by an explicit `implements`, or implicitly where the language allows (structural or duck typing, a function passed in). |
+| Stronger when | The abstraction is declared on the policy side and shaped by its need (a port). Weaker when it is declared by the technical side and mirrors a vendor API. |
 | Not a finding | `new` of a collaborator of the same level. A dependency that is merely "not injected" while no technical detail is named. Wiring code at the composition root, whose job is to name the details. |
 
-## Over-engineering is a counter-example too
+## The guardrail: abstraction without variation
 
-An interface with one implementation and no test double, or an abstraction with no
-variation, is not an example of OCP or DIP. Report it as the guardrail in action:
-the abstraction came before the second variation.
+An abstraction can also come too early. Report it as a finding of its own, with the
+same five parts, under the principle it was written for (O or D) and with the verdict
+"guardrail", only when all of this was checked:
+
+- one implementation in the whole repository, not only in the scope read;
+- no test double, inline or mock-library ones included (read the tests);
+- no technical detail behind it (a port over a database or a network call protects a
+  real boundary with a single adapter, and stays an example of DIP);
+- not a public extension point meant for code outside the repository.
+
+One of these not checked: it goes to "not verified", not to the findings.
 
 ## Report template
 
-Written in the user's language. Keep the headings' letters, translate the rest.
+Written in the user's language. Keep the headings' letters, translate the rest. With
+one principle requested, only its section appears.
 
 ```markdown
 # SOLID in <project>
@@ -96,7 +115,7 @@ Scope read: <directories>, <n> files read in full, <m> in part. Not read: <what 
 **Example**: `path/to/file.ext:42`, <what is there, one line>
 - Why: <the deciding test, applied to this code; supporting `path:line` go here>
 - Strongest counter-argument: <the best case against this verdict>
-- Confidence: high | medium | low, <what it rests on>
+- Confidence: high | medium, <what it rests on; for medium, the hypothesis>
 
 **Counter-example**: `path/to/other.ext:17`, <one line>
 - Why: …
@@ -115,13 +134,12 @@ not hold>.
 Counter-example: nothing convincing found. <searched, read, why not>
 
 ## I … ## D …
-<D only: "Over-engineering: …" or "Over-engineering: none found">
 
 ## Not verified
 <claims that rest on search only, areas not read, hypotheses about actors>
 
 ## A question for you
-<one borderline finding, handed to the learner to judge>
+<only when an undecided candidate or a medium finding exists: hand it to the learner>
 ```
 
 Every `path:line` in the report, the supporting ones included, goes through the
