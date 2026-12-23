@@ -1264,6 +1264,21 @@ assets:
       j'ai raté ?", "keep your perimeter".
     category: domain-specific
     plugin: modelo-internal
+  - path: skills/learning-solid/
+    type: skill
+    tags:
+      - architecture
+      - learning
+      - solid
+    description: >-
+      Use when a developer wants to learn, revise or be taught the SOLID principles (single responsibility,
+      open/closed, Liskov substitution, interface segregation, dependency inversion), asks what one of them means or
+      how two notions differ (DIP versus dependency injection versus inversion of control, syntactic versus
+      behavioural subtype), or wants examples and counter-examples of SOLID found in their own codebase, given as a
+      project path. Not for enforcing SOLID through lint rules (see eslint-solid-nestjs) and not for writing a
+      project's guiding philosophy (see project-philosophy).
+    category: learning
+    plugin: learning
   - path: skills/linear-atlas/
     type: skill
     tags:

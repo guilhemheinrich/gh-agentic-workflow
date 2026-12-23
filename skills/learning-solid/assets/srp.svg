@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 350" width="800" height="350" role="img" aria-label="S · Single Responsibility: A module answers to one actor: one reason to change.">
+<title>S · Single Responsibility</title><desc>A module answers to one actor: one reason to change.</desc>
+<style>
+.bg{fill:#f8fafc;stroke:#cbd5e1;stroke-width:1}
+.box{fill:#ffffff;stroke:#334155;stroke-width:1.5}
+.zone{fill:none;stroke:#64748b;stroke-width:1.5;stroke-dasharray:6 5}
+.actor{fill:#e0e7ff;stroke:#4338ca;stroke-width:1.5}
+.t{fill:#0f172a}
+.m{fill:#475569}
+.bad{fill:#b91c1c}
+.good{fill:#15803d}
+.acc{fill:#1d4ed8}
+.ln{stroke:#334155;stroke-width:1.6;fill:none}
+.lbad{stroke:#b91c1c;stroke-width:2;fill:none}
+.lgood{stroke:#15803d;stroke-width:2;fill:none}
+.sep{stroke:#cbd5e1;stroke-width:1}
+.bbad{fill:#fef2f2;stroke:#b91c1c;stroke-width:1.8}
+.bgood{fill:#f0fdf4;stroke:#15803d;stroke-width:1.8}
+.hfg{fill:#334155}.hbad{fill:#b91c1c}.hgood{fill:#15803d}
+text{font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme: dark){
+.bg{fill:#0f172a;stroke:#334155}
+.box{fill:#1e293b;stroke:#cbd5e1}
+.zone{stroke:#94a3b8}
+.actor{fill:#312e81;stroke:#a5b4fc}
+.t{fill:#f1f5f9}
+.m{fill:#a8b5c7}
+.bad{fill:#fca5a5}
+.good{fill:#86efac}
+.acc{fill:#93c5fd}
+.ln{stroke:#cbd5e1}
+.lbad{stroke:#f87171}
+.lgood{stroke:#4ade80}
+.sep{stroke:#334155}
+.bbad{fill:#3b1219;stroke:#f87171}
+.bgood{fill:#0f2e1c;stroke:#4ade80}
+.hfg{fill:#cbd5e1}.hbad{fill:#f87171}.hgood{fill:#4ade80}
+}
+</style><defs><marker id="a-fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hfg" d="M0 0L10 5L0 10z"/></marker><marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hbad" d="M0 0L10 5L0 10z"/></marker><marker id="a-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hgood" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect x="0.5" y="0.5" width="799" height="349" rx="14" class="bg"/>
+<text x="32" y="42" class="t" font-size="20" text-anchor="start" font-weight="700">S · Single Responsibility</text>
+<text x="32" y="64" class="m" font-size="13" text-anchor="start">A module answers to one actor: one reason to change.</text>
+<line x1="400" y1="88" x2="400" y2="290" class="sep"/><text x="40" y="100" class="bad" font-size="11" text-anchor="start" font-weight="700">BEFORE</text><text x="424" y="100" class="good" font-size="11" text-anchor="start" font-weight="700">AFTER</text><rect x="40" y="126" width="128" height="32" rx="16" class="actor"/><text x="104.0" y="147" class="t" font-size="13" text-anchor="middle">Accounting</text><rect x="40" y="216" width="128" height="32" rx="16" class="actor"/><text x="104.0" y="237" class="t" font-size="13" text-anchor="middle">Product team</text><rect x="222" y="124" width="156" height="88" rx="8" class="box"/><text x="300.0" y="145" class="t mono" font-size="12.5" text-anchor="middle" font-weight="700">Invoice</text><line x1="222" y1="154" x2="378" y2="154" class="ln"/><text x="234" y="175" class="t mono" font-size="12" text-anchor="start">total()</text><text x="366" y="175" class="m" font-size="11" text-anchor="end">tax rule</text><text x="234" y="201" class="t mono" font-size="12" text-anchor="start">toPdf()</text><text x="366" y="201" class="m" font-size="11" text-anchor="end">layout</text><line x1="168" y1="142" x2="220" y2="174" class="lbad" marker-end="url(#a-bad)"/><line x1="168" y1="232" x2="220" y2="204" class="lbad" marker-end="url(#a-bad)"/><text x="300" y="250" class="bad" font-size="12.5" text-anchor="middle" font-weight="700">2 actors, 1 module</text><text x="210" y="272" class="m" font-size="11.5" text-anchor="middle">A layout change can break the tax rule</text><rect x="424" y="126" width="128" height="32" rx="16" class="actor"/><text x="488.0" y="147" class="t" font-size="13" text-anchor="middle">Accounting</text><rect x="424" y="216" width="128" height="32" rx="16" class="actor"/><text x="488.0" y="237" class="t" font-size="13" text-anchor="middle">Product team</text><rect x="600" y="112" width="168" height="62" rx="8" class="box"/><text x="684.0" y="133" class="t mono" font-size="12.5" text-anchor="middle" font-weight="700">Invoice</text><line x1="600" y1="142" x2="768" y2="142" class="ln"/><text x="612" y="163" class="t mono" font-size="12" text-anchor="start">total()</text><text x="756" y="163" class="m" font-size="11" text-anchor="end">tax rule</text><rect x="600" y="202" width="168" height="62" rx="8" class="box"/><text x="684.0" y="223" class="t mono" font-size="12.5" text-anchor="middle" font-weight="700">InvoicePdfRenderer</text><line x1="600" y1="232" x2="768" y2="232" class="ln"/><text x="612" y="253" class="t mono" font-size="12" text-anchor="start">render()</text><text x="756" y="253" class="m" font-size="11" text-anchor="end">layout</text><line x1="552" y1="142" x2="598" y2="142" class="lgood" marker-end="url(#a-good)"/><line x1="552" y1="232" x2="598" y2="232" class="lgood" marker-end="url(#a-good)"/><text x="596" y="286" class="good" font-size="12.5" text-anchor="middle" font-weight="700">1 actor per module</text>
+<line x1="32" y1="304" x2="768" y2="304" class="sep"/>
+<text x="400.0" y="330" class="m" font-size="12.5" text-anchor="middle">Responsibility = a reason to change, tied to the people who ask for the change.</text>
+</svg>
