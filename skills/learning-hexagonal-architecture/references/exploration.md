@@ -24,8 +24,8 @@ well-chosen, verified findings beat a complete inventory.
 5. **Judge against the intent, not against folder names or a preferred framework.** The
    intent: the same business behaviour can run with the technology around it replaced.
 6. **The report explains; it does not prescribe.** A finding says what the code does and
-   what that shows. Fixes, refactoring plans and exercises are given only when the learner
-   asks for them afterwards.
+   what that shows. If the learner then asks what a better version would look like,
+   explain it in the conversation; changing the project is not this skill's job.
 7. **Stay on the pattern.** Something else noticed on the way (a bug, a style issue, a
    tool that does not seem to run) gets one line under "Not covered" at most. Do not
    investigate it. A boundary rule the project wrote for itself (lint configuration,
@@ -54,7 +54,8 @@ an in-memory store in its tests, is an example.
 Signals, to adapt to the language. Run them with the search tool at hand; exclude
 dependencies, build output and generated code. Names are hints: the surest way to find
 the inside is to follow the calls inward from the entry points and the composition root
-found in step 1.
+found in step 1. In functional code a port is a function type and an adapter a factory
+function or an object literal; "class" below stands for those too.
 
 | Looking for | Signal |
 |---|---|
@@ -67,7 +68,7 @@ found in step 1.
 | Leaky port (counter-example) | port signatures that mention SQL, query builders, ORM entities, HTTP requests/responses, status codes, vendor types |
 | Rule in an adapter (counter-example) | conditionals on business values in controllers or handlers; SQL conditions that decide more than the port asks; calculations in serializers |
 | Adapter bypass (counter-example) | a driving adapter importing a driven adapter or a database client directly |
-| Proof of replaceability | in-memory or fake implementations of a port; tests that build a use case without a server or database, passing the doubles in through a port (module patching such as `jest.mock` or `vi.mock` on a driver shows the opposite: there was no port to pass them through) |
+| Proof of replaceability | in-memory or fake implementations of a port; tests that build a use case without a server or database, passing the doubles in through a port (a *use-case* test that has to patch a driver module with `jest.mock` or `vi.mock` suggests there was no port to pass them through: check; an adapter's own test mocking its driver says nothing) |
 
 Modular option, in addition:
 
@@ -77,7 +78,7 @@ Modular option, in addition:
 | Public API | one entry file per module (`index`, `api`, `public`, a facade); `exports` maps; visibility modifiers; boundary lint rules or architecture tests |
 | Deep import (counter-example) | an import from another module whose path goes past that module's entry file |
 | Shared data (counter-example) | one module's persistence code referencing another module's tables or ORM entities |
-| Cycle (counter-example) | two modules importing each other, directly or through a third |
+| Cycle (counter-example) | two modules importing each other, directly or through a third (a reported cycle cites every edge) |
 | Cross-module port | an interface declared in the consuming module and implemented by an adapter that calls the other module's public API |
 | Unnamed module | a `shared` / `common` folder holding business rules |
 
@@ -113,7 +114,7 @@ Every finding has exactly these six fields:
 
 | Field | Content |
 |---|---|
-| **Where** | `path/to/file.ext:line` (relative to the project root); a second location when the finding is a relation between two places |
+| **Where** | `path/to/file.ext:line`, relative to the project root or to a common prefix stated once in the report; a second location when the finding is a relation between two places; for pasted code, the line within the snippet |
 | **Kind** | `example` or `counter-example`, and of what (driven port, driving adapter, dependency direction, composition root, replaceability, module boundary, …) |
 | **What the code does** | one or two sentences of fact, checkable by opening the file |
 | **Why** | which part of the theory it illustrates or breaks, tied to the intent |
@@ -136,8 +137,9 @@ Recurring judgment calls, with the counter-argument that deserves to be stated:
 - *An interface with a single implementation.* Counter-argument for: the second
   implementation is the test double, or the boundary is the point. Counter-argument
   against: no test double exists and the interface mirrors the class. Read the tests.
-- *ORM entity used inside.* Counter-argument: in a small service, mapping twice costs more
-  than the coupling. A counter-example to the pattern; not necessarily a mistake.
+- *ORM entity used inside* (a class carrying the ORM's decorators or base class; a plain
+  class mapped from the adapter side is not one). Counter-argument: in a small service,
+  mapping twice costs more than the coupling. A counter-example; not necessarily a mistake.
 - *No ports at all in a pass-through area.* Not a counter-example. Nothing to isolate.
 - *A condition in a query.* `WHERE returned_on IS NULL` behind `activeLoansOf` answers the
   question the port asks: translation. A threshold, a status rule or an eligibility test

@@ -28,7 +28,7 @@
 
   <rect class="bg" width="960" height="600" rx="16"/>
   <text class="fg" x="480" y="46" text-anchor="middle" font-size="24" font-weight="700">Modular variant: a hexagon per module</text>
-  <text class="muted" x="480" y="72" text-anchor="middle" font-size="14">For each module, the other modules are outside. Arrows show which module reaches into which.</text>
+  <text class="muted" x="480" y="72" text-anchor="middle" font-size="14">For each module, the other modules are outside. Arrows show who uses what: a call, an import or a query.</text>
 
   <rect class="frame" x="40" y="96" width="880" height="372" rx="14"/>
   <text class="muted" x="60" y="122" font-size="13">one deployable (modular monolith)</text>

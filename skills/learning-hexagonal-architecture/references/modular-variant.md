@@ -39,6 +39,7 @@ export interface ForCheckingBooks { exists(bookId: string): Promise<boolean>; }
 
 // modules/loans/adapters/catalogue-books.ts — the adapter between two modules
 import type { CatalogueApi } from "@app/catalogue";               // the entry file, nothing deeper
+import type { ForCheckingBooks } from "../core/ports";            // the adapter depends on the port
 export class CatalogueBooks implements ForCheckingBooks {
   constructor(private readonly catalogue: CatalogueApi) {}
   exists(bookId: string) { return this.catalogue.bookExists(bookId); }
@@ -76,9 +77,10 @@ reason. It is a module nobody named.
 - An adapter between two modules of one process is indirection. With two modules and one
   team, a direct call to the other module's public API (without a local port) is a
   defensible simplification. A deep import is not. When classifying real code: port plus
-  public API is an example of both ideas; a direct public-API call is an example of the
-  module boundary only, never a counter-example; a deep import or a shared table is the
-  counter-example.
+  public API is an example of both ideas; a direct public-API call respects the module
+  boundary and is never a counter-example *of it* (whether the calling core can be tested
+  without the other module is the plain pattern's question, judged separately); a deep
+  import or a shared table is the counter-example.
 - The boundaries cost discipline for as long as the code lives. They pay off when modules
   change at different rates, belong to different people, or may be extracted one day.
 

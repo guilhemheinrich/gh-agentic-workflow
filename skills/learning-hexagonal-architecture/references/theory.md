@@ -33,7 +33,8 @@ Diagram: `assets/01-ports-and-adapters.svg`.
   the inside is organised.
 - **[source] Port.** A boundary where the application holds one *purposeful conversation*
   with the outside. It takes the form of an API written in the application's own terms.
-  "Notify the borrower" is a port. "Send an SMTP message" is not: it names a technology.
+  "Notify the borrower" is a port. "Send an SMTP message" is not, unless mail transport is
+  the application's own business: it names a technology the application only happens to use.
 - **[source] Adapter.** Code that converts between a port and one concrete technology.
   There are typically several adapters for one port: a REST adapter, a CLI adapter and a
   test harness can all drive the same port; a SQL adapter and an in-memory one can both
@@ -128,7 +129,7 @@ export class PostgresLoans implements ForStoringLoans {
       "select * from loans where member_id = $1 and returned_on is null", [memberId]);
     return rows.map(toLoan); // translation only, no rule
   }
-  async save(loan: Loan) { /* insert … */ }
+  async save(loan: Loan) { await this.pool.query("insert into loans …", [/* … */]); }
 }
 
 // ── outside: driving adapter ──────────────────────────────────────────────
@@ -156,13 +157,16 @@ What to point at:
   it does not decide anything.
 - `today` is passed in. The clock is an outside device too.
 
-**[source] The proof is a second adapter on each side.** The same behaviour, driven by a
-test and served by memory:
+**The demonstration is a second adapter on each side.** **[source]** The article shows it
+with a test harness driving the application and an in-memory mock serving it. The same
+here: the behaviour driven by a test and served by memory.
 
 ```ts
 class InMemoryLoans implements ForStoringLoans {
   constructor(readonly all: Loan[] = []) {}
-  async activeLoansOf(memberId: string) { return this.all.filter(l => l.memberId === memberId); }
+  async activeLoansOf(memberId: string) {            // same contract as the SQL adapter
+    return this.all.filter(l => l.memberId === memberId && !l.returnedOn);
+  }
   async save(loan: Loan) { this.all.push(loan); }
 }
 class RecordingNotifier implements ForNotifyingMembers {
@@ -184,9 +188,9 @@ test("a loan is stored and confirmed; a fourth one is refused", async () => {
 });
 ```
 
-No HTTP server, no database, no module patching: the doubles come in through the
-constructor. If a project cannot write this test, it does not have the architecture,
-whatever its folders are called.
+No HTTP server, no database, no module patching: the doubles are handed in (here through
+the constructor; any injection will do). A project where no test of this kind can be
+written does not have the architecture, whatever its folders are called.
 
 The same code broken, for contrast:
 
@@ -229,7 +233,7 @@ one is a misreading the article itself addresses.
 | Inside builds its adapter (`new PostgresLoans()` in a use case) | The dependency points outward again; no test can swap it. |
 | A driving adapter calls a driven adapter directly (a controller that queries the database) | The conversation bypasses the application. Adapters composed behind one port (a retry or cache wrapper around a SQL adapter) are fine. |
 | Interface declared next to its only implementation, mirroring its methods | A header file, not a port: nothing was expressed in the application's terms. |
-| ORM entities used as the model inside | The storage schema now drives the business code. |
+| Classes that carry the ORM's decorators or base class, used as the model inside | The storage schema now drives the business code. (A plain class mapped from outside is fine.) |
 | Ports and layers everywhere in a CRUD pass-through | Nothing to isolate. Cost without benefit. |
 
 ## 8. When it is worth it

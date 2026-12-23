@@ -109,4 +109,4 @@ asks "should we fix this?", answer the question, then point to the right tool.
 | Counting a `ports/` folder or an `interface` as an example | Read who owns it, whose words it uses, who implements it |
 | Listing every violation found | Three examples, three counter-examples, each teaching a different idea |
 | A counter-example with no counter-argument | State the best defence of the code; lower the confidence or drop the finding |
-| Calling CRUD code without ports a violation | The pattern has nothing to isolate there; say so |
+| Calling pass-through code without ports a violation | Decide after reading: when there is nothing to isolate, say so |
