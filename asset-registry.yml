@@ -2044,3 +2044,18 @@ assets:
       or authorization code, to triage a list of CVEs, or to prepare a security report before a release or a pentest.
     category: audit
     plugin: audit
+  - path: skills/learning-hexagonal-architecture/
+    type: skill
+    tags:
+      - architecture
+      - hexagonal
+      - learning
+      - ports
+    description: >-
+      Use when a developer wants to learn, revise or be quizzed on hexagonal architecture (ports and adapters, driving
+      and driven sides, dependency direction) or its modular-monolith variant (a hexagon per module, public APIs,
+      cross-module dependencies), or asks to see examples and counter-examples of it in a real codebase given a project
+      path. Not for adopting or recording a paradigm for a project (project-philosophy), nor for enforcing, auditing or
+      refactoring an architecture.
+    category: learning
+    plugin: learning

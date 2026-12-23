@@ -220,7 +220,7 @@ built asset sets `plugin` explicitly. `modelo-internal` exists in the registry b
 
 ### `learning`
 
-- Skills: `learning-solid`
+- Skills: `learning-hexagonal-architecture`, `learning-solid`
 
 ### `review-and-projection`
 

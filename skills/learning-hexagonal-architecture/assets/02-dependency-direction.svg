@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">Dependency direction</title>
+  <desc id="d">Two views of the same three pieces. At run time, the driving adapter calls the application, which calls the driven adapter: control flows left to right. In the source code, the driving adapter imports the application's driving port and the driven adapter implements the application's driven port: both dependencies point inward. A composition root outside the application creates and wires the concrete classes.</desc>
+  <style>
+    svg { --bg:#ffffff; --fg:#1a202c; --muted:#4a5568; --core:#fef3c7; --core-s:#b7791f; --drive:#2b6cb0; --driven:#276749; --box:#f7fafc; --port:#ffffff; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0f172a; --fg:#e2e8f0; --muted:#94a3b8; --core:#3b2f12; --core-s:#f6ad55; --drive:#63b3ed; --driven:#68d391; --box:#1e293b; --port:#0f172a; }
+    }
+    .bg { fill: var(--bg); }
+    .fg { fill: var(--fg); }
+    .muted { fill: var(--muted); }
+    .core { fill: var(--core); stroke: var(--core-s); stroke-width: 3; }
+    .box { fill: var(--box); stroke-width: 2; }
+    .port { fill: var(--port); stroke-width: 2; }
+    .drive { stroke: var(--drive); }
+    .driven { stroke: var(--driven); }
+    .neutral { stroke: var(--muted); }
+    .t-drive { fill: var(--drive); }
+    .t-driven { fill: var(--driven); }
+    .f-fg { fill: var(--fg); }
+    .f-muted { fill: var(--muted); }
+    .line { fill: none; stroke-width: 2.5; }
+    .flow { stroke: var(--fg); }
+    .dash { stroke-dasharray: 6 5; stroke-width: 1.5; }
+    .sep { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 6; }
+  </style>
+  <defs>
+    <marker id="b-fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="f-fg"/></marker>
+    <marker id="b-drive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="t-drive"/></marker>
+    <marker id="b-driven" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="t-driven"/></marker>
+    <marker id="b-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="f-muted"/></marker>
+  </defs>
+
+  <rect class="bg" width="960" height="620" rx="16"/>
+  <text class="fg" x="480" y="46" text-anchor="middle" font-size="24" font-weight="700">Calls go through. Dependencies point inward.</text>
+
+  <!-- row 1: run time -->
+  <text class="fg" x="60" y="92" font-size="16" font-weight="700">1 · At run time: who calls whom</text>
+  <rect class="box drive" x="60" y="112" width="190" height="64" rx="8"/>
+  <text class="fg" x="155" y="140" text-anchor="middle" font-size="15" font-weight="600">LoanController</text>
+  <text class="t-drive" x="155" y="160" text-anchor="middle" font-size="12">driving adapter</text>
+  <rect class="core" x="370" y="106" width="220" height="76" rx="12"/>
+  <text class="fg" x="480" y="140" text-anchor="middle" font-size="15" font-weight="600">BorrowBook</text>
+  <text class="muted" x="480" y="160" text-anchor="middle" font-size="12">application</text>
+  <rect class="box driven" x="710" y="112" width="190" height="64" rx="8"/>
+  <text class="fg" x="805" y="140" text-anchor="middle" font-size="15" font-weight="600">PostgresLoans</text>
+  <text class="t-driven" x="805" y="160" text-anchor="middle" font-size="12">driven adapter</text>
+  <path class="line flow" d="M250 144 L366 144" marker-end="url(#b-fg)"/>
+  <text class="fg" x="308" y="134" text-anchor="middle" font-size="13">calls</text>
+  <path class="line flow" d="M590 144 L706 144" marker-end="url(#b-fg)"/>
+  <text class="fg" x="650" y="134" text-anchor="middle" font-size="13">calls</text>
+
+  <line class="sep" x1="60" y1="212" x2="900" y2="212"/>
+
+  <!-- row 2: source code -->
+  <text class="fg" x="60" y="250" font-size="16" font-weight="700">2 · In the source code: who depends on whom</text>
+  <rect class="box drive" x="60" y="292" width="190" height="64" rx="8"/>
+  <text class="fg" x="155" y="320" text-anchor="middle" font-size="15" font-weight="600">LoanController</text>
+  <text class="t-drive" x="155" y="340" text-anchor="middle" font-size="12">driving adapter</text>
+
+  <rect class="core" x="330" y="270" width="300" height="108" rx="12"/>
+  <text class="muted" x="480" y="292" text-anchor="middle" font-size="12">application — owns both ports</text>
+  <rect class="port drive" x="342" y="304" width="134" height="40" rx="6"/>
+  <text class="fg" x="409" y="322" text-anchor="middle" font-size="12" font-weight="600">ForBorrowingBooks</text>
+  <text class="t-drive" x="409" y="337" text-anchor="middle" font-size="11">offered API</text>
+  <rect class="port driven" x="484" y="304" width="134" height="40" rx="6"/>
+  <text class="fg" x="551" y="322" text-anchor="middle" font-size="12" font-weight="600">ForStoringLoans</text>
+  <text class="t-driven" x="551" y="337" text-anchor="middle" font-size="11">required interface</text>
+  <text class="muted" x="480" y="366" text-anchor="middle" font-size="12">imports no adapter</text>
+
+  <rect class="box driven" x="710" y="292" width="190" height="64" rx="8"/>
+  <text class="fg" x="805" y="320" text-anchor="middle" font-size="15" font-weight="600">PostgresLoans</text>
+  <text class="t-driven" x="805" y="340" text-anchor="middle" font-size="12">driven adapter</text>
+
+  <path class="line drive" d="M250 324 L338 324" marker-end="url(#b-drive)"/>
+  <text class="t-drive" x="290" y="312" text-anchor="middle" font-size="13" font-weight="600">imports</text>
+  <path class="line driven" d="M710 324 L622 324" marker-end="url(#b-driven)"/>
+  <text class="t-driven" x="670" y="312" text-anchor="middle" font-size="13" font-weight="600">implements</text>
+  <text class="muted" x="644" y="266" font-size="12">the inverted arrow:</text>
+  <text class="muted" x="644" y="282" font-size="12">opposite to the call</text>
+
+  <!-- composition root -->
+  <rect class="box neutral" x="310" y="470" width="340" height="64" rx="8"/>
+  <text class="fg" x="480" y="497" text-anchor="middle" font-size="15" font-weight="600">Composition root (main)</text>
+  <text class="muted" x="480" y="517" text-anchor="middle" font-size="12">new BorrowBook(new PostgresLoans(pool), notifier)</text>
+  <path class="line neutral dash" d="M310 490 L170 362" marker-end="url(#b-muted)"/>
+  <path class="line neutral dash" d="M480 470 L480 384" marker-end="url(#b-muted)"/>
+  <path class="line neutral dash" d="M650 490 L790 362" marker-end="url(#b-muted)"/>
+  <text class="muted" x="196" y="446" text-anchor="middle" font-size="12">creates and wires</text>
+
+  <text class="muted" x="480" y="580" text-anchor="middle" font-size="14">Only the composition root, outside the application, knows every concrete class.</text>
+</svg>
