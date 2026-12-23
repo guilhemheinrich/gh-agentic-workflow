@@ -47,6 +47,7 @@ joined by Related. A feature's master is one Technical task in the milestone; a 
 the Technical tasks that fix it. Example (made up): master « Deposit files » (4) with sub-issues
 « Accept PDFs under 10 MB » (2), « Refuse PDFs over 10 MB » (2), « Add the S3 bucket values » (1).
 `verify` warns when a milestone holds more than one top-level dev ticket (`feature-has-one-master`).
+Planning-only rules (`change-has-complexity`, `complexity-max-unsplit`, `feature-stays-digestible`, `feature-has-one-master`) skip Done and Canceled tickets: splitting or estimating delivered work is meaningless. Consistency rules about finished work (`closed-needs-closed-blockers`, `closed-parent-needs-closed-children`) still apply.
 Detail: [`references/ticket-types.md`](references/ticket-types.md#a-split-is-a-master-ticket-and-its-sub-issues).
 
 ## The six types: first yes wins
