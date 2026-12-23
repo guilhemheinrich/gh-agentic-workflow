@@ -67,8 +67,9 @@ Start a full tour with the overview diagram and end it with the guardrail
 ## Explore mode
 
 **Read-only.** Nothing is written, moved or deleted in the explored project; no
-build, test, install or formatter is run there; git is used only to read
-(`log`, `blame`, `show`).
+build, test, install or formatter is run there; git is used only through commands
+that read (`status`, `log`, `show`, `blame`, `diff`, `ls-files`). In a git
+repository, note `git status --short` before starting and compare at the end.
 
 ### Steps
 
@@ -81,10 +82,13 @@ build, test, install or formatter is run there; git is used only to read
    what the deciding test needs: the callers for ISP and LSP, the other branch sites
    for OCP, the imports for DIP. Apply the deciding test of the table below.
 4. **Argue against yourself.** For each kept finding, write the strongest case for
-   the opposite verdict. If that case wins, drop the finding or flip it.
+   the opposite verdict. If that case wins, drop the finding or flip it. A candidate
+   that fails the test of one principle and passes the test of another is filed
+   under the other.
 5. **Select.** At most two examples and two counter-examples per principle: the ones
-   that teach the most. A principle with nothing that survives steps 3 and 4 gets
-   "nothing convincing found", with what was searched and read.
+   that teach the most. A principle, or one side of it (examples, counter-examples),
+   with nothing that survives steps 3 and 4 gets "nothing convincing found", with
+   what was searched and read.
 6. **Check the citations.** Reopen each `file:line` you cite and confirm that line
    shows what you say. Fix or drop what does not.
 7. **Report**, with the template of `references/exploration.md`.
@@ -108,7 +112,7 @@ Every finding has these five parts. One missing: it is not reported.
 
 | Part | Content |
 |---|---|
-| Location | `path:line`, relative to the project, opened and confirmed |
+| Location | one main `path:line`, relative to the project, opened and confirmed; supporting lines go in the "why" |
 | Verdict | example or counter-example, of one principle |
 | Why | the deciding test, applied to this code, in one or two sentences |
 | Strongest counter-argument | the best case for the opposite verdict |

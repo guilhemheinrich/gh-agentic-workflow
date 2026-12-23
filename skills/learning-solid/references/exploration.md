@@ -2,7 +2,8 @@
 
 For each principle: where to look (signals), what to read before judging, the test
 that decides, and what looks like a finding but is not. A signal produces
-**candidates**. Only reading the code produces a verdict.
+**candidates**. Only reading the code produces a verdict. Signals are described, not
+scripted: turn each into a search that fits the language of the project.
 
 Classes are not required. In code without them, read "module" as file or package,
 "interface" as any contract a caller relies on (a function type, a protocol, an
@@ -19,8 +20,10 @@ implementation of that contract.
 | Example when | Two concerns that different actors own sit in separate modules, and a change to one cannot touch the other. |
 | Not a finding | A long file serving one actor. An orchestrator that only delegates. "It does several things" with nobody different asking for them. |
 
-Actors are rarely visible in code. Name them as a hypothesis, and cap confidence at
-`medium` unless history, ownership files or comments back them.
+An actor is a group of people with their own reasons to ask for a change: a team, a
+business function, or a distinct group of users (the users of one language of a
+multi-language tool). Actors are rarely visible in code. Name them as a hypothesis,
+and cap confidence at `medium` unless history, ownership files or comments back them.
 
 ## O: Open/Closed
 
@@ -68,9 +71,9 @@ then DIP has little to say, and that is the result.
 |---|---|
 | Signals | Imports of drivers, ORM, HTTP clients, file system or SDKs in policy modules; `new` of such classes there; on the positive side: an interface declared next to the policy, implemented in a technical module, and wired in one place. |
 | Read | The imports of the policy module, where the abstraction is **declared**, and whose vocabulary it speaks (the need of the policy, or the vendor's API). |
-| Counter-example when | A policy module names a technical detail in its source: an import, a concrete type, a `new`. |
+| Counter-example when | A policy module names a technical detail in its source: an import, a concrete type, a `new`. This holds when the concrete infrastructure class arrives through the constructor (injected, not inverted), and when the interface is declared by the infrastructure side and imported by the policy. |
 | Example when | The abstraction is owned by the policy side and shaped by its need; the technical module imports it and implements it. |
-| Not a finding | `new` of a collaborator of the same level. A concrete infrastructure class received through the constructor is injection, and still a counter-example of DIP. An interface declared by the infrastructure side and imported by the policy: injected, not inverted. |
+| Not a finding | `new` of a collaborator of the same level. A dependency that is merely "not injected" while no technical detail is named. Wiring code at the composition root, whose job is to name the details. |
 
 ## Over-engineering is a counter-example too
 
@@ -85,13 +88,13 @@ Written in the user's language. Keep the headings' letters, translate the rest.
 ```markdown
 # SOLID in <project>
 
-Scope read: <directories>, <n> files opened. Not read: <what was left out and why>.
+Scope read: <directories>, <n> files read in full, <m> in part. Not read: <what was left out and why>.
 <One or two sentences: the overall picture.>
 
 ## S: Single Responsibility
 
 **Example**: `path/to/file.ext:42`, <what is there, one line>
-- Why: <the deciding test, applied to this code>
+- Why: <the deciding test, applied to this code; supporting `path:line` go here>
 - Strongest counter-argument: <the best case against this verdict>
 - Confidence: high | medium | low, <what it rests on>
 
@@ -106,11 +109,23 @@ Scope read: <directories>, <n> files opened. Not read: <what was left out and wh
 Nothing convincing found. Searched <signals>, read <files>; <why the candidates did
 not hold>.
 
-## L … ## I … ## D …
+## L: Liskov Substitution
+**Example**: …
+
+Counter-example: nothing convincing found. <searched, read, why not>
+
+## I … ## D …
+<D only: "Over-engineering: …" or "Over-engineering: none found">
 
 ## Not verified
 <claims that rest on search only, areas not read, hypotheses about actors>
+
+## A question for you
+<one borderline finding, handed to the learner to judge>
 ```
+
+Every `path:line` in the report, the supporting ones included, goes through the
+citation check.
 
 Diagram: a Mermaid `flowchart` (or a plain-text sketch where Mermaid does not render)
 of the real code, named with its real identifiers, showing the one relation the
