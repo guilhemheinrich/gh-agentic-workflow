@@ -792,12 +792,10 @@ class ShippedModelTests(unittest.TestCase):
             _issue("INV-1", "Bug", "Invitations"),
             _issue("INV-2", "Technical task", "Invitations", parent="INV-1", estimate=2),
             _issue("INV-3", "Technical task", "Invitations", estimate=3),
-            _issue("INV-4", "Proof", "Invitations", env="Staging"),
+            _issue("INV-4", "Proof", "Invitations"),
             _issue("INV-5", "Proof", "Invitations", parent="INV-4"),
-            _issue("INV-6", "Proof", "Invitations", env="Prod"),
-            _issue("INV-7", "Proof", "Invitations", parent="INV-6"),
         ]
-        rel = _blocks(("INV-2", "INV-4"), ("INV-3", "INV-4"), ("INV-2", "INV-6"), ("INV-3", "INV-6"), ("INV-4", "INV-6"))
+        rel = _blocks(("INV-2", "INV-4"), ("INV-3", "INV-4"))
         return issues, rel
 
     def test_the_shipped_model_loads_and_has_no_feature_or_improvement_type(self):
@@ -838,7 +836,6 @@ class ShippedModelTests(unittest.TestCase):
         good_issues, good_rel = self.good()
         out = self.run_rules(good_issues, good_rel)
         self.assertNotIn("INV-5", out["proof-blocked-by-whole-feature"][1])
-        self.assertNotIn("INV-5", out["proof-has-environment"][1])
 
     def test_a_proof_must_wait_for_every_dev_ticket_of_the_feature(self):
         issues, rel = self.good()
@@ -871,8 +868,8 @@ class ShippedModelTests(unittest.TestCase):
         g = ld.build_export(raw, URL, "acme")
         self.assertEqual(ld.neighborhood(g, "INV-1", 0), {"INV-1"})
         self.assertEqual(ld.neighborhood(g, "INV-1", 1), {"INV-1", "INV-2"})                    # its sub-issue
-        self.assertEqual(ld.neighborhood(g, "INV-1", 2), {"INV-1", "INV-2", "INV-4", "INV-6"})  # what INV-2 blocks
-        self.assertEqual(ld.neighborhood(g, "INV-1", None), {"INV-%d" % i for i in range(1, 8)})
+        self.assertEqual(ld.neighborhood(g, "INV-1", 2), {"INV-1", "INV-2", "INV-4"})  # what INV-2 blocks
+        self.assertEqual(ld.neighborhood(g, "INV-1", None), {"INV-%d" % i for i in range(1, 6)})
         with self.assertRaises(SystemExit):
             ld.neighborhood(g, "INV-99", 1)
 
@@ -891,13 +888,38 @@ class ShippedModelTests(unittest.TestCase):
                 i["parent"] = {"identifier": "INV-3"}
         self.assertNotIn(self.run_rules(issues, rel)["feature-has-one-master"][0], ("FAIL", "WARN"))
 
-    def test_the_feature_report_counts_top_level_proofs_only(self):
-        g = ld.build_export({"project": {"name": "x", "milestones": ["Invitations"]}, "issues": self.good()[0],
-                             "relations": self.good()[1]}, URL, "acme")
-        retyped = ld.retype(g, self.model)
-        (rep,) = ld.build_reports(self.model, retyped)
-        cells = rep["rows"][0]["cells"]
-        self.assertEqual((cells["Staging"]["total"], cells["Prod"]["total"]), (1, 1))
+    def test_a_proof_needs_no_environment_and_none_is_mandatory(self):
+        # one Proof, no Environment label, no Prod or Staging pair: nothing to flag
+        out = self.run_rules(*self.good())
+        self.assertEqual({k for k in out if "environment" in k or k.startswith("prod-")} - {"feature-not-named-after-environment"}, set())
+        self.assertNotIn("environment", self.model["binding"]["attributes"])
+        self.assertNotIn("environment", self.model["generic"]["attributes"])
+        self.assertEqual(self.model["generic"]["reports"], [])
+
+    def test_proofs_shown_in_different_places_do_not_wait_for_each_other(self):
+        # made up: a fact shown in dev and a fact shown in prod, two top-level Proofs, no blocking between them
+        issues, rel = self.good()
+        issues += [_issue("INV-6", "Proof", "Invitations"), _issue("INV-7", "Proof", "Invitations", parent="INV-6")]
+        rel += _blocks(("INV-2", "INV-6"), ("INV-3", "INV-6"))
+        bad = {k: v for k, v in self.run_rules(issues, rel).items() if v[0] in ("FAIL", "WARN")}
+        self.assertEqual(bad, {})
+
+    def test_every_proof_still_waits_for_every_dev_ticket_of_the_feature(self):
+        issues, rel = self.good()
+        issues += [_issue("INV-6", "Proof", "Invitations"), _issue("INV-7", "Proof", "Invitations", parent="INV-6")]
+        rel += _blocks(("INV-2", "INV-6"))   # INV-3 missing: partial proof
+        self.assertEqual(self.run_rules(issues, rel)["proof-blocked-by-whole-feature"], ("FAIL", ["INV-6"]))
+
+    def test_a_feature_named_after_an_environment_still_warns(self):
+        issues, rel = self.good()
+        out = self.run_rules(issues, rel, milestones=("Invitations", "Deposit on staging", "Productivity"))
+        self.assertEqual(out["feature-not-named-after-environment"], ("WARN", ["Deposit on staging"]))
+
+    def test_the_templates_ask_where_the_proof_is_shown(self):
+        with open(os.path.join(SEMANTICS_SKILL, "templates", "tickets", "proof.md"), encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("Where it will be shown", text)
+        self.assertNotIn("Environment** label", text)
 
 
 class VerifyTests(unittest.TestCase):
