@@ -39,6 +39,7 @@ x-tag-descriptions:
   interaction: "[NEW] interaction"
   keycloak: Keycloak identity and access management
   kubernetes: Kubernetes, Helm, orchestration
+  learning: Personal developer learning — theory, diagrams and exploration of real code
   linear: Linear issue tracker, projects and issues
   lint: Linting, static analysis, code quality
   lit: Lit web components framework
@@ -68,6 +69,7 @@ x-tag-descriptions:
   sentry: Sentry observability, error tracking
   seo: "[NEW] seo"
   shell: Shell scripts, CLI tools, bash
+  solid: SOLID object-oriented design principles
   sonarqube: SonarQube code quality
   spec-kit: SpecKit workflow, specification tools
   sql: SQL databases, migrations, schemas
@@ -111,6 +113,9 @@ x-category-descriptions:
   audit: >-
     Audits — rigorous, evidence-based reviews of a system (front-end, database, infrastructure, security) that produce
     a triaged findings report, driven by open-source tooling run in Docker.
+  learning: >-
+    Personal developer learning: design principles and architectures taught with diagrams, then illustrated by
+    examples and counter-examples found in a real codebase
   other: Everything else
 x-plugin-descriptions:
   agent-sessions: >-

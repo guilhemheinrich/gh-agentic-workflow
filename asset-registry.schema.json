@@ -66,6 +66,7 @@
         "interaction",
         "keycloak",
         "kubernetes",
+        "learning",
         "linear",
         "lint",
         "lit",
@@ -95,6 +96,7 @@
         "sentry",
         "seo",
         "shell",
+        "solid",
         "sonarqube",
         "spec-kit",
         "sql",
@@ -296,7 +298,8 @@
         "other",
         "philosophy",
         "devx-and-agentic",
-        "audit"
+        "audit",
+        "learning"
       ],
       "patternProperties": {
         ".*": {
@@ -331,7 +334,8 @@
         "other",
         "philosophy",
         "devx-and-agentic",
-        "audit"
+        "audit",
+        "learning"
       ]
     },
     "bundle": {

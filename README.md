@@ -26,13 +26,13 @@ Then install all ten plugins at once (one copy-paste).
 bash / zsh / fish (no `for` loop, so it works in any of them):
 
 ```bash
-printf '%s\n' agent-sessions agent-tooling audit backend-and-data docker-and-k8s frontend git-and-delivery review-and-projection speckit testing-and-debugging | xargs -I{} claude plugin install {}@gh-agentic-workflow
+printf '%s\n' agent-sessions agent-tooling audit backend-and-data docker-and-k8s frontend git-and-delivery learning review-and-projection speckit testing-and-debugging | xargs -I{} claude plugin install {}@gh-agentic-workflow
 ```
 
 PowerShell:
 
 ```powershell
-'agent-sessions','agent-tooling','audit','backend-and-data','docker-and-k8s','frontend','git-and-delivery','review-and-projection','speckit','testing-and-debugging' | ForEach-Object { claude plugin install "$_@gh-agentic-workflow" }
+'agent-sessions','agent-tooling','audit','backend-and-data','docker-and-k8s','frontend','git-and-delivery','learning','review-and-projection','speckit','testing-and-debugging' | ForEach-Object { claude plugin install "$_@gh-agentic-workflow" }
 ```
 
 Or pick only the ones you want:
@@ -55,6 +55,7 @@ Skills and commands are namespaced `/<plugin>:<name>`, for example
 | `agent-sessions` | Pilot sessions, session titles, conversation focus, PR/tracker watching, grievances, usage tracking (9 skills, 9 hooks) |
 | `agent-tooling` | Plugin release, static-validation hooks, LSP over MCP, ESLint for NestJS |
 | `audit` | Evidence-based audits (database, front-end, infrastructure, security) producing a triaged findings report, with open-source tooling run in Docker |
+| `learning` | Developer learning: SOLID and hexagonal architecture, with diagrams and exploration of a real codebase |
 | `backend-and-data` | SQL migrations, pg-boss + Drizzle, OpenAPI client generation, API conversion |
 | `docker-and-k8s` | Dockerfile patterns, hot-reload volumes, Compose ports, Kubernetes troubleshooting |
 | `frontend` | Lit web components, cursor glow, text clip effects, Starlight live demos |
