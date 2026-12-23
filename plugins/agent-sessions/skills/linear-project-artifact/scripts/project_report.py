@@ -133,6 +133,20 @@ def parse_envs(items):
     return {"stages": stages}
 
 
+REFUSAL = """refused: no delivery model declared.
+A silent default ("Mergé dans main") is wrong wherever staging and prod are not just `main`,
+and it overwrites a correct published page. Declare the model one of these ways:
+  1. --delivery-model FILE   (a model, or a JSON object with a `delivery` key; for a refresh,
+                              the model read back from the live page's <script id="delivery-model">)
+  2. --env NAME=BRANCH[,BRANCH][@TAGGLOB]   (repeatable, lowest stage first;
+                              e.g. --env staging=staging --env 'prod=main@v*')
+  3. a `delivery` entry for the project in the atlas config (--config, $LINEAR_ATLAS_CONFIG or
+     ~/.config/linear-atlas/config.json; needs the project URL)
+  4. a `delivery` key in ./.linear.json
+A declared model names its `stages`; one without them is not a declaration.
+Only when one stage "merged into main" is really the rule, pass --accept-default-model."""
+
+
 def atlas_delivery(args):
     """The model the atlas config holds for this project, or None: no project URL, no `config` attribute
     (a caller that never offered the flag), no file, or no entry for the URL's slugId. Raises ConfigError."""
@@ -144,8 +158,10 @@ def atlas_delivery(args):
 
 
 def load_model(args):
-    """The delivery model, by precedence: --delivery-model FILE, --env, the atlas config for the URL's
-    project (--config, $LINEAR_ATLAS_CONFIG or ~/.config/linear-atlas/config.json), `delivery` in ./.linear.json, the default.
+    """The delivery model and where it came from: (model, source). By precedence: --delivery-model FILE,
+    --env, the atlas config for the URL's project (--config, $LINEAR_ATLAS_CONFIG or
+    ~/.config/linear-atlas/config.json), `delivery` in ./.linear.json. With none of them the run is
+    refused unless --accept-default-model.
 
     A file given to --delivery-model may be the model itself or a JSON object holding it under `delivery`
     (so the repository's .linear.json works as is, and so does the model read back from a published page).
@@ -168,15 +184,19 @@ def load_model(args):
         raw = raw["delivery"]
     elif where == ".linear.json":
         raw = None                                  # a .linear.json without a delivery key says nothing
+    if raw is None or (isinstance(raw, dict) and "stages" not in raw):   # no stages: the default would fill them in
+        if not getattr(args, "accept_default_model", False):
+            raise SystemExit(REFUSAL)
+        where = "default"
     if getattr(args, "origin", None):               # --origin adds repositories to those the PRs already reveal
         raw = dict(raw or {}, origins=list((raw or {}).get("origins") or []) + list(args.origin))
     try:
-        return delivery.normalize_model(raw)
+        return delivery.normalize_model(raw), where
     except ValueError as exc:
         raise SystemExit("error: delivery model (%s) refused:\n  %s" % (where, str(exc).replace("\n", "\n  ")))
 
 
-def collect_extras(args, workspace, data, report):
+def collect_extras(args, workspace, data, report, model, model_source):
     """Activity curve and delivery level of every ticket; delivery stays unresolved without any provider (Bitbucket, GitHub)."""
     if args.extras_json:
         raw = json.loads(Path(args.extras_json).read_text(encoding="utf-8"))
@@ -184,7 +204,6 @@ def collect_extras(args, workspace, data, report):
         raw = {}
     else:
         raw = delivery.fetch_extras(linear_deps, workspace, linear_deps.parse_project_url(args.project_url)[1])
-    model = load_model(args)
     clients = delivery.Clients(args.bitbucket_creds)
     resolved = bool(raw) and not args.no_delivery and clients.any_available()
     levels = {}
@@ -194,15 +213,16 @@ def collect_extras(args, workspace, data, report):
         print("warning: no delivery provider available (Bitbucket: BB_EMAIL, BB_TOKEN; GitHub: `gh` logged in); "
               "delivery not resolved", file=sys.stderr)
     counts = Counter(l["level"] for l in levels.values())
-    report["delivery"] = {"resolved": resolved, "model": model, "by_level": dict(counts)}
+    report["delivery"] = {"resolved": resolved, "model": model, "model_source": model_source, "by_level": dict(counts)}
     origins = delivery.origins_of(model, delivery.attachments_of(raw))
     report["delivery"]["origins"] = sorted(origins)
-    return {"resolved": resolved, "model": model, "origins": origins, "delivery": levels,
+    return {"resolved": resolved, "model": model, "model_source": model_source, "origins": origins, "delivery": levels,
             "activity": delivery.activity(raw), "resolved_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="minutes")}
 
 
 def collect(args):
     out = Path(args.out)
+    model, model_source = load_model(args)   # before any API read: an undeclared model fails fast
     if args.from_json:
         data = linear_deps.load_json(args.from_json)
         url, workspace = args.project_url or "", None
@@ -219,7 +239,7 @@ def collect(args):
     export = linear_deps.build_export(data, url, workspace)
     report = compute(export)
     report["generated"] = datetime.date.today().isoformat()
-    extras = collect_extras(args, workspace, data, report)
+    extras = collect_extras(args, workspace, data, report, model, model_source)
     write(out / "project.svg", svg)
     write(out / "extras.json", json.dumps(extras, indent=1, ensure_ascii=False) + "\n")
     write(out / "graph.json", json.dumps(export, indent=1, ensure_ascii=False) + "\n")
@@ -314,6 +334,10 @@ def build(args):
         return 1
     extras_path = out / "extras.json"
     extras = json.loads(extras_path.read_text(encoding="utf-8")) if extras_path.exists() else {}
+    if not extras.get("model") or extras.get("model_source") in (None, "default"):
+        if not args.accept_default_model:
+            print(REFUSAL.replace("refused:", "build refused (re-run `collect` with a model):", 1), file=sys.stderr)
+            return 1
     payload = build_payload(export, report, extras, narrative)
     payload["forge_server"] = args.forge_server
     html = render_html(payload, payload["delivery"]["model"], args.linear_server)
@@ -334,6 +358,7 @@ def main(argv=None):
     c.add_argument("--env", action="append", metavar="LEVEL=BRANCH", help="one stage, lowest first, free name: NAME=BRANCH[,BRANCH][@TAGGLOB]; repeatable")
     c.add_argument("--origin", action="append", metavar="REPO", help="add a repository the page may ask the forge MCP about (`owner/repo`, `github:owner/repo` or its URL); repeatable. Repositories of the attached PRs are always included")
     c.add_argument("--config", metavar="PATH", help="atlas config file holding the project's delivery model (default $LINEAR_ATLAS_CONFIG, else ~/.config/linear-atlas/config.json)")
+    c.add_argument("--accept-default-model", action="store_true", help="allow the one-stage default model (merged into main) when none is declared")
     c.add_argument("--no-delivery", action="store_true", help="skip the delivery lookup (pull requests are not resolved)")
     c.add_argument("--no-bitbucket", dest="no_delivery", action="store_true", help=argparse.SUPPRESS)  # deprecated alias
     c.add_argument("--bitbucket-creds", metavar="FILE", help="KEY=VALUE file with BB_EMAIL and BB_TOKEN (default ~/.config/modelo-workspace/bitbucket); GitHub uses the `gh` login")
@@ -341,6 +366,7 @@ def main(argv=None):
     c.set_defaults(fn=collect)
     b = sub.add_parser("build")
     b.add_argument("--out", default="linear-report")
+    b.add_argument("--accept-default-model", action="store_true", help="build although the collected model is the undeclared one-stage default")
     b.add_argument("--linear-server", default="Linear", help="display name of the viewer's Linear connector (live layer)")
     b.add_argument("--forge-server", default="host:forge", help="name of the viewer's local forge MCP (live delivery layer)")
     b.add_argument("--narrative", metavar="FILE", help="default: OUT/narrative.json")

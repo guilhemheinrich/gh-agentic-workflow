@@ -271,6 +271,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = body["model"]                      # the shape GET answers with is accepted back
         if not isinstance(body, dict):
             return self.fail(400, "the delivery model must be a JSON object")
+        if "stages" not in body:                      # saving it would declare the default stages
+            return self.fail(400, "the delivery model must name its stages")
         try:
             clean = delivery.normalize_model(body)
         except ValueError as exc:
@@ -318,6 +320,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, status_page(snap, row["name"], slug), "text/html; charset=utf-8")
         export = ld.build_export(data, row["url"], self.workspace)
         payload = project_report.build_payload(export, project_report.compute(export), snap["extras"])
+        source = snap["extras"].get("model_source")       # absent from snapshots stored before it existed
+        payload["delivery"]["undeclared"] = (source == "default" if source
+                                             else snap["extras"]["model"] == delivery.default_model())
         return self.send(200, project_report.render_html(payload, snap["extras"]["model"], "Linear"),
                          "text/html; charset=utf-8")
 

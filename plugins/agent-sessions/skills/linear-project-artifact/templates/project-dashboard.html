@@ -136,6 +136,7 @@ td.id { white-space: nowrap; }
 .chart text { fill: var(--muted); font-size: 11px; }
 .badge { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; }
 .badge.c-merged, .badge.c-open { color: #fff; }
+.badge.c-none { background: #94a3b8; color: #fff; }
 :root[data-theme="dark"] .badge { color: #15161a; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .badge { color: #15161a; } }
 .prs { font-size: 12px; margin-left: 4px; }
@@ -168,6 +169,7 @@ td.id { white-space: nowrap; }
     <div class="legend" id="ov-legend"></div>
     <div class="ov" id="ov"></div>
     <p class="muted" id="ov-src" style="font-size:12px;margin:10px 0 0"></p>
+    <p id="model-default" role="status" hidden style="font-size:12px;margin:6px 0 0"><strong>Modèle de livraison non déclaré</strong> : les niveaux de livraison de cette page supposent « mergé dans main ». Déclarez le modèle du projet avant de vous y fier ou de la partager.</p>
   </section>
 
   <section class="card" aria-labelledby="h-act" id="act-card">
@@ -241,7 +243,7 @@ td.id { white-space: nowrap; }
     return i >= 0 ? 'c-d' + Math.min(3, STAGES.length - 1 - i) : 'c-' + level;
   }
   FILTERS.push({ key: 'deliv', title: 'Livraison', host: 'dd-deliv', hidden: function () { return !DEL.resolved; },
-    of: function (n) { return [n.delivery ? (DEL.labels[n.delivery.level] || n.delivery.level) : 'Inconnue']; } });
+    of: function (n) { return [chipLabel(n)]; } });
   state.off.deliv = [];
   var rows = [];
   function setNodes(nodes) {
@@ -440,24 +442,29 @@ td.id { white-space: nowrap; }
     document.getElementById('count').textContent = shown.length + ' ticket(s) affiché(s) sur ' + tabRows.length;
   }
 
+  function chipLabel(n) {
+    var lv = n.delivery ? n.delivery.level : 'none';
+    for (var i = 0; i < STAGES.length; i++) { if (STAGES[i].id === lv) return STAGES[i].label; }
+    return 'Hors d\u00e9ploiement';
+  }
   function deliveryCell(n) {
     var d = n.delivery;
-    if (!d || d.level === 'none') return '<span class="muted">' + (isCode(n) ? '—' : 'hors code') + '</span>';
-    if (d.via === 'children') {
-      return '<span class="badge ' + lvClass(d.level) + '">' + esc(DEL.labels[d.level] || d.level) + (d.partial ? ' ◐' : '')
-        + '</span><span class="prs muted">via ' + (d.children || []).length + ' sous-ticket(s)</span>';
-    }
+    var lv = d ? d.level : 'none';
+    var cls = STAGE_IDS.indexOf(lv) >= 0 ? lvClass(lv) : 'c-none';
+    var chip = '<span class="badge ' + cls + '">' + esc(chipLabel(n)) + '</span>';
+    if (d && d.via === 'children') return chip + '<span class="prs muted">via ' + (d.children || []).length + ' sous-ticket(s)</span>';
     // Per PR: `repo#id → <target branch> · <the configured branches that hold its merge commit>`.
     // `dest` and `branches` exist only for merged PRs with a merge commit; any of them may be missing.
-    var prs = d.prs.filter(function (p) { return p.level; }).map(function (p) {
+    var prs = ((d && d.prs) || []).filter(function (p) { return p.level; }).map(function (p) {
       var held = Object.keys(p.branches || {}).filter(function (b) { return p.branches[b]; });
       var tail = (p.dest ? ' → ' + esc(p.dest) : '') + (held.length ? ' · ' + esc(held.join(', ')) : '');
       return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + esc(p.repo + ' → ' + (p.dest || '?')) + '">' + esc(p.repo.split('/').pop().replace(/^modelo-/, '')) + '#' + p.id + '</a>'
         + (tail ? '<span class="muted">' + tail + '</span>' : '');
     }).join('<br>');
-    return '<span class="badge ' + lvClass(d.level) + '">' + esc(DEL.labels[d.level] || d.level) + (d.partial ? ' ◐' : '') + '</span><span class="prs">' + prs + '</span>';
+    return chip + (prs ? '<span class="prs">' + prs + '</span>' : '');
   }
   document.getElementById('th-deliv').hidden = !DEL.resolved;
+  document.getElementById('model-default').hidden = !DEL.undeclared;
 
   function renderAll() { renderTabs(); renderOverview(); renderFilters(); renderPanel(); }
 
