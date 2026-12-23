@@ -1278,6 +1278,7 @@ assets:
       project path. Not for enforcing SOLID through lint rules (see eslint-solid-nestjs) and not for writing a
       project's guiding philosophy (see project-philosophy).
     category: learning
+    plugin: learning
   - path: skills/linear-atlas/
     type: skill
     tags:
