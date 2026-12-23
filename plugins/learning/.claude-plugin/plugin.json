@@ -1,0 +1,8 @@
+{
+  "name": "learning",
+  "description": "Personal developer learning: design principles and architectures taught with diagrams, then illustrated by examples and counter-examples found in a real codebase",
+  "author": {
+    "name": "guilhemheinrich"
+  },
+  "version": "0.31.0"
+}

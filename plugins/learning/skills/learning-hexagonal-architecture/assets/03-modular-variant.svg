@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">Modular variant: a hexagon per module</title>
+  <desc id="d">One deployable containing three modules, each drawn as its own hexagon with its own data: Catalogue, Loans and Billing. Allowed: Loans declares a driven port, ForCheckingBooks, whose adapter calls the public API of Catalogue; Billing calls the public API of Loans. Leaks: Billing imports the private internals of Loans, and Billing reads the tables owned by Loans.</desc>
+  <style>
+    svg { --bg:#ffffff; --fg:#1a202c; --muted:#4a5568; --core:#fef3c7; --core-s:#b7791f; --ok:#276749; --bad:#c53030; --box:#f7fafc; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0f172a; --fg:#e2e8f0; --muted:#94a3b8; --core:#3b2f12; --core-s:#f6ad55; --ok:#68d391; --bad:#fc8181; --box:#1e293b; }
+    }
+    .bg { fill: var(--bg); }
+    .fg { fill: var(--fg); }
+    .muted { fill: var(--muted); }
+    .core { fill: var(--core); stroke: var(--core-s); stroke-width: 3; }
+    .box { fill: var(--box); stroke-width: 2; }
+    .frame { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .ok { stroke: var(--ok); }
+    .bad { stroke: var(--bad); }
+    .neutral { stroke: var(--muted); }
+    .t-ok { fill: var(--ok); }
+    .t-bad { fill: var(--bad); }
+    .line { fill: none; stroke-width: 2.5; }
+    .dash { stroke-dasharray: 7 5; }
+    .thin { stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="c-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="t-ok"/></marker>
+    <marker id="c-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="t-bad"/></marker>
+  </defs>
+
+  <rect class="bg" width="960" height="600" rx="16"/>
+  <text class="fg" x="480" y="46" text-anchor="middle" font-size="24" font-weight="700">Modular variant: a hexagon per module</text>
+  <text class="muted" x="480" y="72" text-anchor="middle" font-size="14">For each module, the other modules are outside. Arrows show who uses what: a call, an import or a query.</text>
+
+  <rect class="frame" x="40" y="96" width="880" height="372" rx="14"/>
+  <text class="muted" x="60" y="122" font-size="13">one deployable (modular monolith)</text>
+
+  <!-- Catalogue -->
+  <polygon class="core" points="90,260 135,185 225,185 270,260 225,335 135,335"/>
+  <text class="fg" x="180" y="226" text-anchor="middle" font-size="17" font-weight="700">Catalogue</text>
+  <text class="muted" x="180" y="304" text-anchor="middle" font-size="12">private internals</text>
+  <rect class="t-ok" x="261" y="240" width="18" height="40" rx="9"/>
+  <text class="t-ok" x="252" y="265" text-anchor="end" font-size="12" font-weight="600">public API</text>
+
+  <!-- Loans -->
+  <polygon class="core" points="390,260 435,185 525,185 570,260 525,335 435,335"/>
+  <text class="fg" x="480" y="226" text-anchor="middle" font-size="17" font-weight="700">Loans</text>
+  <text class="muted" x="480" y="304" text-anchor="middle" font-size="12">private internals</text>
+  <rect class="t-ok" x="381" y="240" width="18" height="40" rx="9"/>
+  <text class="fg" x="406" y="258" font-size="11" font-weight="600">ForChecking</text>
+  <text class="fg" x="406" y="272" font-size="11" font-weight="600">Books</text>
+  <rect class="t-ok" x="561" y="240" width="18" height="40" rx="9"/>
+  <text class="t-ok" x="554" y="265" text-anchor="end" font-size="12" font-weight="600">API</text>
+
+  <!-- Billing -->
+  <polygon class="core" points="690,260 735,185 825,185 870,260 825,335 735,335"/>
+  <text class="fg" x="780" y="226" text-anchor="middle" font-size="17" font-weight="700">Billing</text>
+  <text class="muted" x="780" y="304" text-anchor="middle" font-size="12">private internals</text>
+
+  <!-- Loans -> adapter -> Catalogue API -->
+  <rect class="box ok" x="296" y="243" width="68" height="34" rx="6"/>
+  <text class="fg" x="330" y="265" text-anchor="middle" font-size="12" font-weight="600">adapter</text>
+  <path class="line ok" d="M381 260 L368 260" marker-end="url(#c-ok)"/>
+  <path class="line ok" d="M296 260 L283 260" marker-end="url(#c-ok)"/>
+  <text class="t-ok" x="330" y="230" text-anchor="middle" font-size="12" font-weight="600">✓ port + API</text>
+
+  <!-- Billing -> Loans API (ok) -->
+  <path class="line ok" d="M690 260 L583 260" marker-end="url(#c-ok)"/>
+  <text class="t-ok" x="636" y="248" text-anchor="middle" font-size="12" font-weight="600">✓ public API</text>
+
+  <!-- Billing -> Loans internals (bad) -->
+  <path class="line bad dash" d="M716 300 C 660 330, 600 322, 540 302" marker-end="url(#c-bad)"/>
+  <text class="t-bad" x="632" y="344" text-anchor="middle" font-size="12" font-weight="600">✗ deep import</text>
+
+  <!-- data -->
+  <g font-size="12">
+    <path class="line neutral thin" d="M180 335 L180 388"/>
+    <rect class="box neutral" x="115" y="388" width="130" height="34" rx="17"/>
+    <text class="fg" x="180" y="410" text-anchor="middle">catalogue data</text>
+    <path class="line neutral thin" d="M480 335 L480 388"/>
+    <rect class="box neutral" x="415" y="388" width="130" height="34" rx="17"/>
+    <text class="fg" x="480" y="410" text-anchor="middle">loans data</text>
+    <path class="line neutral thin" d="M800 335 L800 388"/>
+    <rect class="box neutral" x="735" y="388" width="130" height="34" rx="17"/>
+    <text class="fg" x="800" y="410" text-anchor="middle">billing data</text>
+  </g>
+  <path class="line bad dash" d="M752 335 C 720 400, 620 440, 549 412" marker-end="url(#c-bad)"/>
+  <text class="t-bad" x="650" y="448" text-anchor="middle" font-size="12" font-weight="600">✗ another module's tables</text>
+
+  <!-- legend -->
+  <path class="line ok" d="M150 508 L200 508" marker-end="url(#c-ok)"/>
+  <text class="fg" x="212" y="513" font-size="14">allowed: reaching the other module's public API, ideally from behind a port of your own</text>
+  <path class="line bad dash" d="M150 540 L200 540" marker-end="url(#c-bad)"/>
+  <text class="fg" x="212" y="545" font-size="14">leak: reaching into another module's internals or data</text>
+  <text class="muted" x="480" y="578" text-anchor="middle" font-size="13">Each module owns its data and decides what it exposes. The module graph has no cycle.</text>
+</svg>
