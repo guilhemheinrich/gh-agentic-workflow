@@ -15,6 +15,9 @@ tags:
 Playwright runs in a container, orchestrated by a dedicated `compose.e2e.yml`.
 Never run the suite on the host.
 
+A script kept on a Linear Proof ticket to replay an observation is not part of this suite: see
+[`proof-replay`](../proof-replay/SKILL.md).
+
 ## Templates (`templates/`)
 
 | File | Purpose |

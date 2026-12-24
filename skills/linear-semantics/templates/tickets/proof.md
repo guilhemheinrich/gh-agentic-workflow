@@ -33,6 +33,8 @@ One sub-issue per fact or question, from `proof-fact.md`. List them here as they
 ## Proof
 
 The observations live in the sub-issues, not here. This ticket only carries the summary above.
+Each sub-issue also carries its recipe, so « replay the proofs of this milestone » needs nothing else
+(skill `proof-replay`).
 
 ## Validation
 

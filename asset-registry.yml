@@ -1328,6 +1328,19 @@ assets:
       cerveau", "ticket Joplin", "projet dans Joplin", "pm/state", "second-brain config", "joplin-second-brain".
     category: workflows-and-processes
     plugin: agent-sessions
+  - path: skills/proof-replay/
+    type: skill
+    tags:
+      - linear
+      - process
+      - testing
+      - workflow
+    description: >-
+      Every Linear Proof ticket comes with the files that let it be replayed (a Playwright spec, a read-only SQL query, a
+      shell script, with a fixed header and no secret). Use whenever a proof is asked for, run or posted on Linear, and to
+      replay the Proofs of a milestone.
+    category: quality-assurance
+    plugin: agent-sessions
   - path: skills/linear-semantics/
     type: skill
     tags:

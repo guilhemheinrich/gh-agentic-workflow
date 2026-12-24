@@ -73,7 +73,7 @@
         "roles": [
           "evidence"
         ],
-        "definition": "Show that one thing works, by running something and looking at the result, with no code to write. A Proof says where it will be shown (dev before the push, staging, prod, or another place) in its body; no environment is mandatory. A top-level Proof is the human face (context, what will be proved, where, where we stand) and has sub-issue Proofs; each sub-issue Proof answers exactly one fact or one question.",
+        "definition": "Show that one thing works, by running something and looking at the result, with no code to deliver (the recipe kept on the ticket is a record of what was run). A Proof says where it will be shown (dev before the push, staging, prod, or another place) in its body; no environment is mandatory. A top-level Proof is the human face (context, what will be proved, where, where we stand) and has sub-issue Proofs; each sub-issue Proof answers exactly one fact or one question.",
         "test": "Is the work to run something and look at the result?",
         "required_sections": [
           "In plain words, with an example"
@@ -307,6 +307,26 @@
         "text": "A ticket body has the sections its type requires, « In plain words » first."
       }
     ],
+    "proof_recipe": {
+      "_comment": "What a Proof sub-issue keeps so it can be replayed. Prose for agents, NOT checked by `linear_deps.py verify`: the export holds no attachment. Format and replay procedure: the proof-replay skill.",
+      "rules": [
+        {
+          "id": "proof-keeps-its-recipe",
+          "enforced_by": "agent",
+          "text": "A Proof is delivered with the files that replay it, attached to the ticket holding the observation (the sub-issue, or the Proof with none): proof-<ID>.spec.ts, .sql or .sh, with the fixed header of the proof-replay templates. It is not In Review without them. A proof that cannot be scripted says « Recipe: none, because … »."
+        },
+        {
+          "id": "recipe-holds-no-secret",
+          "enforced_by": "agent",
+          "text": "A recipe names environment variables, never their values. No password, token, cookie, trace, HAR, video or personal data is put in it or attached next to it."
+        },
+        {
+          "id": "replay-never-closes",
+          "enforced_by": "agent",
+          "text": "A replay follows the recipe, may adapt the path once and says so, posts its verdict as a comment, and never closes or reopens a ticket. On prod it runs only a recipe that mutates nothing, after a person's yes."
+        }
+      ]
+    },
     "delivery": {
       "_comment": "How work reaches the integration branch. Prose for agents (the pilot session, the child sessions), NOT checked by `linear_deps.py verify`: the tracker holds no branch or pipeline fact, so no rule kind can see it. The enforcing mechanics live elsewhere (the Factory project, the Git host, the pr-watch watcher). Every item has `enforced_by: agent` until a mechanic exists; the pilot-session skill reads this block.",
       "terms": {

@@ -1,0 +1,11 @@
+-- proof-recipe: 1
+-- ticket: TT-0000
+-- fact: <the one fact, same sentence as the ticket>
+-- expected: <shape of the result, e.g. "one row, status = SENT", not exact ids>
+-- where: dev | staging | prod | other (<which>)
+-- persona: none
+-- preconditions: <shape of the data needed>
+-- env: PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD
+-- mutation: none
+-- first-run: <YYYY-MM-DD>, version <deployed tag or SHA>
+SELECT 1;
