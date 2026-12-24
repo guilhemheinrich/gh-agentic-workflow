@@ -58,7 +58,7 @@ Blocker only when its cause is out of the team's hands.
 | 2 | Do you need someone outside the team to **do** something: grant an access, deliver a piece of work, intervene? | Blocker | [`blocker.md`](../templates/tickets/blocker.md) |
 | 3 | Do you need someone to **tell** you something: a decision, an information? | Question | [`question.md`](../templates/tickets/question.md) |
 | 4 | Do we not know yet what to do, and is it ours to find out, within a time-box? | Research | [`research.md`](../templates/tickets/research.md) |
-| 5 | Must we show that one thing works, by running something (a command, a browser session) rather than by writing code? | Proof | [`proof.md`](../templates/tickets/proof.md), sub-issues [`proof-fact.md`](../templates/tickets/proof-fact.md) |
+| 5 | Must we show that one thing works, by running something (a command, a browser session) rather than by delivering code (a recipe kept on the ticket is not delivered code)? | Proof | [`proof.md`](../templates/tickets/proof.md), sub-issues [`proof-fact.md`](../templates/tickets/proof-fact.md) |
 | 6 | Otherwise: work that ends in a merge (a slice of a feature, the fix of a Bug, a version upgrade, debt, tooling, infra, a data migration). | Technical task | [`technical-task.md`](../templates/tickets/technical-task.md) |
 
 ## Question or Blocker: what is asked, not how urgent it is
@@ -232,8 +232,29 @@ signal that a cut is wrong. The 8 is the `max` of that rule.
   Whoever closes has looked at the proof; by default the agent moves the
   sub-issue to In Review and a human closes the top-level Proof.
 
-If proving something needs code first (an e2e test, a script), that code is a
-Technical task, and the sub-issue Proof is blocked by it.
+If proving something needs code to deliver first (a CI e2e test, a seed
+endpoint, a test id in the app), that code is a Technical task, and the sub-issue
+Proof is blocked by it. The recipe below is not that code.
+
+### The recipe next to the proof
+
+**A Proof comes with the files that replay it.** The ticket that holds the
+observation (the sub-issue, or the Proof itself when it has none) keeps, as
+**attachments**, what was run: `proof-<ID>.spec.ts`, `.sql` or `.sh`, with a fixed header (the fact, the
+expected observation, where, the persona name, preconditions, variable names,
+what it mutates, the date and version of the first run). It is not In Review without them; a proof that cannot be
+scripted says « Recipe: none, because … ». Format and replay
+procedure: skill [`proof-replay`](../../proof-replay/SKILL.md).
+
+- It is a **record of what was done**, followed by an agent that may adapt it,
+  not a deterministic test. Made-up example: six weeks later the « Send » button
+  was renamed; the replay finds it, reports « adapted » and attaches the new file.
+- It is part of the proof, **not code to deliver**: no repository, no PR, no
+  Technical task. The rule above about code needed first is unchanged: a test
+  that must run in CI is still a Technical task.
+- **No secret** in it (password, token, cookie), no trace, HAR or video, no
+  personal data.
+- A replay posts a comment; it never closes or reopens a ticket.
 
 ## Delivery: branches and when a dev ticket is Done
 

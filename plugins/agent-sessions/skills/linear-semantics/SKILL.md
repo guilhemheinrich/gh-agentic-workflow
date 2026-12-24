@@ -95,6 +95,9 @@ features. Count per milestone before commenting on a plan.
   needs « and », split it. Example (made up): « A PDF under 10 MB is accepted » and « A PDF over
   10 MB is refused with the size message » are two sub-issues, never « the deposit accepts and
   refuses correctly ».
+- **A Proof comes with its files**: whoever runs it attaches the spec, SQL or script that was run
+  (no secret) before the ticket goes to In Review, or writes « Recipe: none, because … »: skill [`proof-replay`](../proof-replay/SKILL.md), which also replays the
+  Proofs of a milestone.
 
 ## Delivery: feature branch, one merge, Done = accepted by the receiving branch
 

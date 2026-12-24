@@ -20,8 +20,9 @@ screenshot.
 * Path or command: <URL and persona, or the exact command>
 * What it does: <one sentence>
 * Expected result: <what must be seen, precisely: one observation>
+* Recipe: <`proof-<ID>.spec.ts` | `.sql` | `.sh`, attached once the proof is done; or « none, because … »>
 
-If proving needs code first (an e2e test, a script), that code is a Technical task, and this sub-issue is blocked by it.
+If proving needs code to deliver first (a CI e2e test, a seed endpoint, a test id in the app), that code is a Technical task, and this sub-issue is blocked by it. The recipe attached here is not that code: it records what was run.
 
 ## Proof
 
@@ -30,6 +31,8 @@ Posted as one comment:
 * Screenshot: the screen where the fact is shown, URL visible.
 * Command: the command, what it does, its real output, the date and the deployed version.
 * A code excerpt is not enough: it proves the code exists, not that it runs.
+* Recipe (required): attach the files that were run, or write « Recipe: none, because … » (skill `agent-sessions:proof-replay`: fixed
+  header, **no password, token or cookie**, never a trace). It lets an agent replay the proof later.
 
 ## Verdict
 
