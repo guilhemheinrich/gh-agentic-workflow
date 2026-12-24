@@ -823,6 +823,38 @@ class ShippedModelTests(unittest.TestCase):
         issues[2]["description"] += "\n## Complexity\n\nAtomic: one migration that cannot be split.\n"
         self.assertEqual(self.run_rules(issues, rel)["complexity-max-unsplit"][0], "PASS")
 
+    def test_planning_rules_ignore_finished_tickets(self):
+        # TT-5176 case: a Done (or Canceled) ticket above the threshold, or without complexity, is not a planning defect
+        for state in ("completed", "canceled"):
+            issues, rel = self.good()
+            issues[2]["estimate"] = 5
+            issues[2]["state"] = state
+            self.assertEqual(self.run_rules(issues, rel)["complexity-max-unsplit"], ("N/A", []), state)
+            issues, rel = self.good()
+            issues[2]["estimate"] = None
+            issues[2]["state"] = state
+            self.assertEqual(self.run_rules(issues, rel)["change-has-complexity"], ("PASS", []), state)
+
+    def test_finished_dev_tickets_do_not_count_toward_feature_size_or_master(self):
+        issues, rel = self.good()
+        extra = [_issue("INV-%d" % (20 + i), "Technical task", "Invitations", estimate=1, state="completed") for i in range(9)]
+        out = self.run_rules(issues + extra, rel)
+        self.assertNotIn(out["feature-stays-digestible"][0], ("FAIL", "WARN"))
+        self.assertNotIn(out["feature-has-one-master"][0], ("FAIL", "WARN"))
+        # open tickets still count
+        extra = [_issue("INV-%d" % (20 + i), "Technical task", "Invitations", estimate=1) for i in range(9)]
+        out = self.run_rules(issues + extra, rel)
+        self.assertEqual(out["feature-stays-digestible"][0], "WARN")
+        self.assertEqual(out["feature-has-one-master"][0], "WARN")
+
+    def test_a_done_ticket_still_fails_the_consistency_rules(self):
+        issues, rel = self.good()
+        issues[2]["state"] = "completed"
+        issues[2]["estimate"] = 5
+        rel = rel + _blocks(("INV-1", "INV-3"))
+        out = self.run_rules(issues, rel)
+        self.assertEqual(out["closed-needs-closed-blockers"], ("FAIL", ["INV-3"]))
+
     def test_a_bug_without_technical_task_fails(self):
         issues, rel = self.good()
         issues[1]["parent"] = None

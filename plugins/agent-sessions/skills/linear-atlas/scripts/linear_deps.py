@@ -1016,6 +1016,8 @@ def verify_rule(rule, model, graph, open_only=False):
     elif kind == "estimate-required":
         field = bind["attributes"][rule["attribute"]]["node_field"]
         for n in scope(rule["subject"]):
+            if n["state"] in closed:      # planning-only: a finished ticket cannot be estimated after the fact
+                continue
             v.checked.append(n)
             if n.get(field) in (None, 0):
                 v.fail.append((n, "%s has no %s (Linear %s)" % (n["type"], rule["attribute"], field)))
@@ -1023,7 +1025,7 @@ def verify_rule(rule, model, graph, open_only=False):
         # a ticket above `max` must be split into sub-issues, unless its body waives it (section + regex)
         field = bind["attributes"][rule["attribute"]]["node_field"]
         for n in scope(rule["subject"]):
-            if n["state"] in ignored or not isinstance(n.get(field), (int, float)) or n[field] <= rule["max"]:
+            if n["state"] in closed or not isinstance(n.get(field), (int, float)) or n[field] <= rule["max"]:   # planning-only: skip Done and Canceled
                 continue
             v.checked.append(n)
             if any(m.get("parent") == n["identifier"] for m in graph["nodes"]):
@@ -1036,13 +1038,14 @@ def verify_rule(rule, model, graph, open_only=False):
             v.fail.append((n, "%s %s is above %d and has no sub-issue: split it, or waive it in its %s section" % (
                 rule["attribute"], n[field], rule["max"], (wv or {}).get("section", "body"))))
     elif kind == "grouping-max-members":
-        # a grouping (milestone) holding more than `max` `subject` tickets is probably cut too coarsely
+        # a grouping (milestone) holding more than `max` open `subject` tickets is probably cut too coarsely;
+        # planning-only, so finished (Done or Canceled) tickets are not counted
         field = bind["groupings"][rule["grouping"]]["node_field"]
         wanted = resolve_types(rule["subject"], gen)
         names = list(graph.get("project", {}).get("milestones") or []) if field == "milestone" else []
         names += sorted({n.get(field) for n in graph["nodes"] if n.get(field) and n.get(field) not in names})
         for name in names:
-            members = [m for m in graph["nodes"] if not m["external"] and m.get(field) == name and m["state"] not in ignored
+            members = [m for m in graph["nodes"] if not m["external"] and m.get(field) == name and m["state"] not in closed
                        and norm(m["type"]) in wanted and not (rule.get("top_level") and m.get("parent"))]
             holder = {"identifier": name, "state": "-", "title": rule["grouping"]}
             v.checked.append(holder)
