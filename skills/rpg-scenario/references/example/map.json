@@ -1,0 +1,23 @@
+{
+  "format": "rpg-map/1",
+  "nodes": [
+    {"id": "party", "kind": "party", "name": "The party", "visibility": "players"},
+    {"id": "collector", "kind": "person", "name": "The tax collector", "data": {"role": "Imperial tax collector", "appearance": "Thin, ink-stained cuffs"}, "visibility": "players",
+     "gm": {"history": "Owes the post to the steward", "wants": "Keep the forgery hidden", "fears": "The steward", "voiceLine": "The law is the law, I did not write it."}},
+    {"id": "steward", "kind": "person", "name": "The steward", "data": {"role": "Steward of the manor", "appearance": "Heavy rings, soft voice"}, "visibility": "gm",
+     "gm": {"history": "Ran the manor alone for ten years", "wants": "Fill the manor coffers", "fears": "An imperial audit", "voiceLine": "Paper remembers what I tell it to."}},
+    {"id": "innkeeper", "kind": "person", "name": "The innkeeper", "data": {"role": "Keeper of the village inn", "appearance": "Broad, always drying a mug"}, "visibility": "players",
+     "gm": {"history": "Reports guests to the steward to protect the inn", "wants": "Keep the inn open", "fears": "Seizure", "voiceLine": "Sit down, you look tired."}},
+    {"id": "inn", "kind": "place", "name": "The inn", "visibility": "players"},
+    {"id": "forged-clause", "kind": "secret", "name": "The imperial clause is forged", "visibility": "gm",
+     "data": {"truth": "The steward wrote the clause", "stakes": "The village is being robbed"}}
+  ],
+  "edges": [
+    {"id": "e-employ", "from": "collector", "to": "steward", "type": "rel:employedBy", "visibility": "gm"},
+    {"id": "e-knows", "from": "collector", "to": "forged-clause", "type": "rpg:knows_secret", "visibility": "gm", "data": {"certainty": "knows"}},
+    {"id": "e-concerns", "from": "forged-clause", "to": "steward", "type": "rpg:concerns", "visibility": "gm"},
+    {"id": "e-inn", "from": "innkeeper", "to": "inn", "type": "rpg:is_in", "visibility": "players"},
+    {"id": "st-collector-steward", "from": "collector", "to": "steward", "type": "rpg:stance", "stance": "enemy", "visibility": "gm"},
+    {"id": "st-innkeeper-party", "from": "innkeeper", "to": "party", "type": "rpg:stance", "stance": "enemy", "apparent": "ally", "visibility": "players"}
+  ]
+}

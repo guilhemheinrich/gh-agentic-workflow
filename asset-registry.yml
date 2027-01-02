@@ -63,6 +63,7 @@ x-tag-descriptions:
   quality: "[NEW] quality"
   react: React ecosystem
   refactoring: Refactoring, code improvement
+  rpg: Tabletop role-playing games, scenarios and game mastering
   rules: "[NEW] rules"
   scraping: Web scraping and content extraction
   security: Security, hardening, encryption
@@ -143,6 +144,8 @@ x-plugin-descriptions:
   modelo-internal: >-
     Private, never published: Modelo-specific Hub registration, Keycloak user registration, tenant/agency/user database
     model and environment setup.
+  tabletop-rpg: >-
+    Tabletop role-playing game preparation: system-agnostic scenarios, branching paths and relationship maps.
   speckit: >-
     Spec-driven development on top of GitHub Spec Kit (requires spec-kit installed): orchestration agents,
     specify/plan/tasks pipeline, spec indexing, E2E specs, Notion sync.
@@ -2072,3 +2075,14 @@ assets:
       refactoring an architecture.
     category: learning
     plugin: learning
+  - path: skills/rpg-scenario/
+    type: skill
+    tags:
+      - rpg
+      - svg
+    description: >-
+      Write a tabletop role-playing scenario, for any game system, from the key events the game master describes: a
+      coherent cast, a relationship map, several routes between the events, outcomes that depend on skill checks, and an
+      SVG map for the GM with a stripped copy for the players.
+    category: domain-specific
+    plugin: tabletop-rpg

@@ -81,10 +81,12 @@ Current split (every asset sets `plugin` explicitly; public build):
 | `docker-and-k8s` | 5 | 0 | 2 | 0 | 7 |
 | `frontend` | 4 | 0 | 0 | 0 | 4 |
 | `git-and-delivery` | 7 | 2 | 5 | 0 | 14 |
+| `learning` | 2 | 0 | 0 | 0 | 2 |
 | `review-and-projection` | 5 | 0 | 0 | 0 | 5 |
 | `speckit` | 3 | 9 | 2 | 0 | 14 |
+| `tabletop-rpg` | 1 | 0 | 0 | 0 | 1 |
 | `testing-and-debugging` | 4 | 1 | 2 | 0 | 7 |
-| | **53** | **12** | **11** | **9** | **85** |
+| | **56** | **12** | **11** | **9** | **88** |
 
 Skills are installed as `/<plugin>:<skill>`, e.g. `/testing-and-debugging:e2e-playwright`.
 `modelo-internal` (private, never published) and `speckit` (needs GitHub Spec Kit installed) are
@@ -181,10 +183,12 @@ built asset sets `plugin` explicitly. `modelo-internal` exists in the registry b
 | `docker-and-k8s` | 5 | 0 | 2 | 0 | 7 |
 | `frontend` | 4 | 0 | 0 | 0 | 4 |
 | `git-and-delivery` | 7 | 2 | 5 | 0 | 14 |
+| `learning` | 2 | 0 | 0 | 0 | 2 |
 | `review-and-projection` | 5 | 0 | 0 | 0 | 5 |
 | `speckit` | 3 | 9 | 2 | 0 | 14 |
+| `tabletop-rpg` | 1 | 0 | 0 | 0 | 1 |
 | `testing-and-debugging` | 4 | 1 | 2 | 0 | 7 |
-| | **53** | **12** | **11** | **9** | **85** |
+| | **56** | **12** | **11** | **9** | **88** |
 
 ### `agent-sessions`
 
@@ -231,6 +235,10 @@ built asset sets `plugin` explicitly. `modelo-internal` exists in the registry b
 - Skills: `e2e-spec-writing`, `notion-spec-sync`, `spec-reindex`
 - Agents: `archivist`, `cartographer`, `debugger`, `implementer`, `orchestrator`, `qa-tester`, `reviewer`, `specifier`, `tester`
 - Commands: `spec-release-and-versioning`, `spt`
+
+### `tabletop-rpg`
+
+- Skills: `rpg-scenario`
 
 ### `testing-and-debugging`
 

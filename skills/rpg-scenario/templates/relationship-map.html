@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relationship map</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f5f1e8;
+  --surface: #fffdf7;
+  --surface-2: #ece6d8;
+  --text: #2b2722;
+  --muted: #6b6359;
+  --line: #c9bfac;
+  --tie: #8d857a;
+  --ally: #2f7a4d;
+  --enemy: #b2382f;
+  --neutral: #4a6a94;
+  --gm: #7a4a86;
+  --banner-bg: #5a2d66;
+  --banner-text: #fdf6ff;
+  --focus: #b7791f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1b1a18;
+    --surface: #26241f;
+    --surface-2: #322f29;
+    --text: #ece6d9;
+    --muted: #a9a093;
+    --line: #4d483f;
+    --tie: #8a8378;
+    --ally: #6fbf8b;
+    --enemy: #e8776c;
+    --neutral: #86a9d8;
+    --gm: #c99ad6;
+    --banner-bg: #6d3b7a;
+    --banner-text: #fdf6ff;
+    --focus: #e8b04b;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1b1a18;
+  --surface: #26241f;
+  --surface-2: #322f29;
+  --text: #ece6d9;
+  --muted: #a9a093;
+  --line: #4d483f;
+  --tie: #8a8378;
+  --ally: #6fbf8b;
+  --enemy: #e8776c;
+  --neutral: #86a9d8;
+  --gm: #c99ad6;
+  --banner-bg: #6d3b7a;
+  --banner-text: #fdf6ff;
+  --focus: #e8b04b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow-x: hidden;
+}
+.banner {
+  background: var(--banner-bg);
+  color: var(--banner-text);
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: .04em;
+  padding: 8px 12px;
+}
+main { padding: 12px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-bottom: 10px; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0; padding: 2px 10px 6px; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
+label { display: inline-flex; align-items: center; gap: 5px; }
+button, select {
+  font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; max-width: 100%;
+}
+button:disabled { opacity: .45; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.replay { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.replay select { flex: 1 1 180px; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
+.map, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.map { overflow: auto; max-height: 85vh; }
+.map svg { display: block; margin: 0 auto; }
+.panel { padding: 12px 14px; max-height: 85vh; overflow: auto; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .panel { max-height: none; }
+}
+.panel h2 { font-size: 18px; margin: 4px 0; }
+.panel h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 16px 0 6px; }
+.panel dl { margin: 0; }
+.panel dt { font-weight: 600; font-size: 13px; margin-top: 8px; }
+.panel dd { margin: 0; white-space: pre-wrap; }
+.panel ul { margin: 0; padding-left: 18px; }
+.panel li { margin-bottom: 4px; }
+.panel img { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 2px solid var(--line); }
+.muted { color: var(--muted); }
+.badge { display: inline-block; font-size: 11px; font-weight: 700; color: var(--gm); border: 1px solid var(--gm); border-radius: 10px; padding: 0 7px; margin-left: 6px; white-space: nowrap; }
+.gmblock { border: 1px solid var(--gm); border-radius: 8px; padding: 0 10px 10px; margin-top: 16px; }
+.gmblock h3 { color: var(--gm); margin-top: 8px; }
+.linkbtn { border: 0; background: none; padding: 0; text-decoration: underline; cursor: pointer; text-align: left; }
+.error { color: var(--enemy); padding: 16px; }
+
+svg text { fill: var(--text); font-size: 12px; }
+.frame-box { fill: var(--surface-2); fill-opacity: .55; stroke: var(--line); stroke-width: 1.5; }
+.frame-title { font-weight: 700; font-size: 13px; }
+.header-hit { fill: var(--surface); fill-opacity: .6; stroke: transparent; }
+.node, .tag { cursor: pointer; }
+.shape { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.kind-party .shape { stroke: var(--text); stroke-width: 3; }
+.kind-group .shape { fill: var(--surface-2); stroke-width: 3; }
+.kind-secret .shape { stroke-dasharray: 6 4; }
+.kind-place .shape { fill: var(--surface); stroke: var(--line); }
+.gm-vis .shape { stroke: var(--gm); }
+.tag rect { fill: var(--surface-2); stroke: var(--line); }
+.tag text { font-size: 11px; }
+.tag.gm-vis rect { stroke: var(--gm); }
+svg .gm-mark { fill: var(--gm); font-size: 10px; font-weight: 700; }
+.node:focus, .tag:focus { outline: none; }
+.node:focus-visible .shape, .tag:focus-visible rect { stroke: var(--focus); stroke-width: 4; }
+.selected .shape, .tag.selected rect { stroke: var(--focus); stroke-width: 3; }
+.edge path { fill: none; }
+.edge .hit { stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+.edge .stroke { stroke: var(--tie); stroke-width: 1; }
+.edge.secretive .stroke { stroke-dasharray: 2 3; }
+.edge.s-ally .stroke, .swatch.s-ally { stroke: var(--ally); stroke-width: 2.6; }
+.edge.s-enemy .stroke, .swatch.s-enemy { stroke: var(--enemy); stroke-width: 2.6; stroke-dasharray: 10 6; }
+.edge.s-neutral .stroke, .swatch.s-neutral { stroke: var(--neutral); stroke-width: 2.6; stroke-dasharray: 12 4 2 4; }
+.swatch.s-tie { stroke: var(--tie); stroke-width: 1; }
+.a-ally { fill: var(--ally); }
+.a-enemy { fill: var(--enemy); }
+.a-neutral { fill: var(--neutral); }
+.a-tie { fill: var(--tie); }
+.elabel text { font-size: 11px; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.elabel.tie-label { display: none; }
+.elabel.tie-label.lit, .elabel.tie-label.hover { display: inline; }
+.elabel { pointer-events: none; }
+.elabel.gm-vis text { fill: var(--gm); }
+.off { display: none !important; }
+.dim { opacity: .15; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="application/json" id="rpg-data">__RPG_DATA__</script>
+<script>
+"use strict";
+(function () {
+  var I18N = {
+    en: {
+      colon: ": ", title: "Relationship map", banner: "GM \u2014 do not show players", nowhere: "Nowhere", secrets: "Secrets",
+      kinds: "Show", stances: "Stances", person: "Person", group: "Group", place: "Place", secret: "Secret", party: "Party",
+      ally: "Ally", enemy: "Enemy", neutral: "Neutral", tie: "Other tie", believed: "Believed", real: "Real",
+      prev: "Previous", next: "Next", step: "Step", start: "Start", hint: "Select a node to see its details and neighbourhood. Press Escape to reset.",
+      gmOnly: "GM only", gmPlace: "\u2302 location known to the GM only", gmBadge: "GM", gmNotes: "GM notes \u2014 never show players", details: "Details", relations: "Relations",
+      none: "None", close: "Reset", toward: "Attitude toward", from: "Attitude of", mapLabel: "Relationship map",
+      bad: "The map data could not be read.", yes: "Yes", no: "No", members: "Member of",
+      f: { role: "Role", appearance: "Appearance", history: "History", wants: "Wants", fears: "Fears", voiceLine: "Voice line", truth: "Truth", stakes: "Stakes", certainty: "Certainty", knows: "knows", suspects: "suspects" },
+      t: { "foaf:knows": "knows", "rpg:relates": "relates to", "rpg:member_of": "member of", "rpg:is_in": "is in", "rpg:part_of": "part of", "rpg:knows_secret": "knows the secret", "rpg:concerns": "concerns" }
+    },
+    fr: {
+      colon: " : ", title: "Carte des relations", banner: "MJ \u2014 ne pas montrer aux joueurs", nowhere: "Nulle part", secrets: "Secrets",
+      kinds: "Afficher", stances: "Attitudes", person: "Personnage", group: "Groupe", place: "Lieu", secret: "Secret", party: "Groupe des PJ",
+      ally: "Alli\u00e9", enemy: "Ennemi", neutral: "Neutre", tie: "Autre lien", believed: "Cru", real: "R\u00e9el",
+      prev: "Pr\u00e9c\u00e9dent", next: "Suivant", step: "\u00c9tape", start: "D\u00e9but", hint: "S\u00e9lectionnez un n\u0153ud pour voir ses d\u00e9tails et son voisinage. \u00c9chap pour r\u00e9initialiser.",
+      gmOnly: "MJ seulement", gmPlace: "\u2302 lieu connu du MJ seulement", gmBadge: "MJ", gmNotes: "Notes du MJ \u2014 ne jamais montrer aux joueurs", details: "D\u00e9tails", relations: "Relations",
+      none: "Aucune", close: "R\u00e9initialiser", toward: "Attitude envers", from: "Attitude de", mapLabel: "Carte des relations",
+      bad: "Impossible de lire les donn\u00e9es de la carte.", yes: "Oui", no: "Non", members: "Membre de",
+      f: { role: "R\u00f4le", appearance: "Apparence", history: "Histoire", wants: "Veut", fears: "Craint", voiceLine: "R\u00e9plique", truth: "V\u00e9rit\u00e9", stakes: "Enjeux", certainty: "Certitude", knows: "sait", suspects: "soup\u00e7onne" },
+      t: { "foaf:knows": "conna\u00eet", "rpg:relates": "en relation avec", "rpg:member_of": "membre de", "rpg:is_in": "se trouve \u00e0", "rpg:part_of": "fait partie de", "rpg:knows_secret": "conna\u00eet le secret", "rpg:concerns": "concerne" }
+    }
+  };
+  var STANCES = ["ally", "enemy", "neutral"];
+  var KINDS = ["party", "person", "group", "place", "secret"];
+  var SVGNS = "http://www.w3.org/2000/svg";
+
+  /*LAYOUT-START*/
+  var CARD_W = 168, CARD_H = 56, SECRET_W = 180, SECRET_H = 100, TAG_H = 18, MAX_TAGS = 3;
+  var GAP_X = 60, GAP_Y = 90, COL_GAP = 90, PAD = 20, HEAD_H = 46, MIN_INNER = 180;
+
+  function normalize(map) {
+    var nodes = new Map();
+    ((map && map.nodes) || []).forEach(function (n) {
+      if (n && typeof n.id === "string") nodes.set(n.id, n);
+    });
+    var edges = ((map && map.edges) || []).filter(function (e) {
+      return e && nodes.has(e.from) && nodes.has(e.to);
+    });
+    return { nodes: nodes, edges: edges };
+  }
+
+  function layout(map) {
+    var g = normalize(map), nodes = g.nodes, edges = g.edges;
+    var parent = new Map(), parentEdge = new Map(), where = new Map(), whereEdge = new Map(), tags = new Map(), hasMember = new Set(), needsNode = new Set();
+
+    edges.forEach(function (e) {
+      var a = nodes.get(e.from), b = nodes.get(e.to);
+      if (e.type === "rpg:part_of" && a.kind === "place" && b.kind === "place") {
+        if (!parent.has(a.id) && a.id !== b.id) { parent.set(a.id, b.id); parentEdge.set(a.id, e); }
+      } else if (e.type === "rpg:is_in" && b.kind === "place") {
+        if (!where.has(a.id)) { where.set(a.id, b.id); whereEdge.set(a.id, e); }
+      } else if (e.type === "rpg:member_of" && b.kind === "group") {
+        if (!tags.has(a.id)) tags.set(a.id, []);
+        tags.get(a.id).push({ group: b, edge: e });
+        hasMember.add(b.id);
+      }
+      // A group needs its own node as soon as it has anything besides incoming memberships.
+      if (a.kind === "group") needsNode.add(a.id);
+      if (b.kind === "group" && e.type !== "rpg:member_of") needsNode.add(b.id);
+    });
+    nodes.forEach(function (n) {
+      if (n.kind === "group" && !hasMember.has(n.id)) needsNode.add(n.id);
+    });
+
+    // Break part_of cycles so that every place is reachable from a top-level one.
+    nodes.forEach(function (n) {
+      var seen = new Set(), cur = n.id;
+      while (parent.has(cur)) {
+        seen.add(cur);
+        if (seen.has(parent.get(cur))) { parent.delete(cur); break; }
+        cur = parent.get(cur);
+      }
+    });
+
+    var children = new Map(), occupants = new Map(), nowhere = [], secrets = [], tops = [];
+    function push(m, k, v) { if (!m.has(k)) m.set(k, []); m.get(k).push(v); }
+    nodes.forEach(function (n) {
+      if (n.kind === "place") {
+        if (parent.has(n.id)) push(children, parent.get(n.id), n); else tops.push(n);
+      } else if (n.kind === "secret") {
+        secrets.push(n);
+      } else if (n.kind !== "group" || needsNode.has(n.id)) {
+        if (where.has(n.id)) push(occupants, where.get(n.id), n); else nowhere.push(n);
+      }
+    });
+
+    var rects = new Map(), frames = [];
+
+    function tagRows(n) {
+      var t = tags.get(n.id);
+      if (!t) return 0;
+      return Math.min(t.length, MAX_TAGS) + (t.length > MAX_TAGS ? 1 : 0);
+    }
+    function cardHeight(n) {
+      var r = tagRows(n);
+      return CARD_H + (r ? r * TAG_H + 6 : 0);
+    }
+    function grid(list) {
+      var cols = list.length > 24 ? 4 : list.length > 12 ? 3 : list.length > 5 ? 2 : 1;
+      var rows = [], h = 0;
+      for (var i = 0; i < list.length; i += cols) {
+        var row = list.slice(i, i + cols);
+        var rh = Math.max.apply(null, row.map(cardHeight));
+        rows.push({ items: row, y: h, h: rh });
+        h += rh + GAP_Y;
+      }
+      var used = Math.min(cols, list.length);
+      return { rows: rows, w: used ? used * CARD_W + (used - 1) * GAP_X : 0, h: rows.length ? h - GAP_Y : 0 };
+    }
+    function measure(place, list) {
+      var gr = grid(list);
+      var kids = (place ? children.get(place.id) || [] : []).map(function (c) { return measure(c, occupants.get(c.id) || []); });
+      var inner = Math.max.apply(null, [MIN_INNER, gr.w].concat(kids.map(function (k) { return k.w; })));
+      var h = HEAD_H + gr.h;
+      kids.forEach(function (k, i) { h += (i || gr.h ? GAP_Y / 2 : 0) + k.h; });
+      return { place: place, grid: gr, kids: kids, w: inner + PAD * 2, h: h + PAD };
+    }
+    function place(m, x, y, w, depth) {
+      var frame = { place: m.place, x: x, y: y, w: w, h: m.h, depth: depth };
+      frames.push(frame);
+      if (m.place) rects.set(m.place.id, { x: x + 8, y: y + 6, w: w - 16, h: 32, shape: "header", col: x });
+      var left = x + (w - m.grid.w) / 2, top = y + HEAD_H;
+      m.grid.rows.forEach(function (row) {
+        row.items.forEach(function (n, i) {
+          rects.set(n.id, { x: left + i * (CARD_W + GAP_X), y: top + row.y, w: CARD_W, h: cardHeight(n), shape: "card", col: x });
+        });
+      });
+      var cy = top + m.grid.h;
+      m.kids.forEach(function (k, i) {
+        cy += (i || m.grid.h ? GAP_Y / 2 : 0);
+        place(k, x + PAD, cy, w - PAD * 2, depth + 1);
+        cy += k.h;
+      });
+    }
+
+    var columns = tops.map(function (p) { return measure(p, occupants.get(p.id) || []); });
+    if (nowhere.length || (!tops.length && !secrets.length)) columns.push(measure(null, nowhere));
+
+    var x = 0, height = 0;
+    columns.forEach(function (c) {
+      place(c, x, 0, c.w, 0);
+      x += c.w + COL_GAP;
+      height = Math.max(height, c.h);
+    });
+    var width = Math.max(0, x - COL_GAP);
+
+    var band = null;
+    if (secrets.length) {
+      var step = SECRET_W + GAP_X;
+      var per = Math.max(Math.min(3, secrets.length), Math.floor((width - PAD * 2 + GAP_X) / step), 1);
+      per = Math.min(per, secrets.length);
+      var rowsN = Math.ceil(secrets.length / per);
+      var bw = Math.max(width, per * step - GAP_X + PAD * 2);
+      var by = columns.length ? height + 70 : 0;
+      band = { x: 0, y: by, w: bw, h: HEAD_H + rowsN * SECRET_H + (rowsN - 1) * GAP_Y + PAD };
+      var left = (bw - (per * step - GAP_X)) / 2;
+      secrets.forEach(function (n, i) {
+        rects.set(n.id, { x: left + (i % per) * step, y: by + HEAD_H + Math.floor(i / per) * (SECRET_H + GAP_Y), w: SECRET_W, h: SECRET_H, shape: "diamond", col: null });
+      });
+      width = bw;
+      height = by + band.h;
+    }
+
+    var lines = buildLines(nodes, edges, rects);
+    var minX = 0, minY = 0, maxX = width, maxY = height;
+    lines.forEach(function (l) {
+      l.points.concat(l.labelAt).forEach(function (p) {
+        minX = Math.min(minX, p.x - 60); maxX = Math.max(maxX, p.x + 60);
+        minY = Math.min(minY, p.y - 14); maxY = Math.max(maxY, p.y + 14);
+      });
+    });
+
+    return {
+      nodes: nodes, edges: edges, rects: rects, frames: frames, band: band, lines: lines,
+      tags: tags, whereEdge: whereEdge, parentEdge: parentEdge,
+      box: { x: minX - 10, y: minY - 10, w: maxX - minX + 20, h: maxY - minY + 20 }
+    };
+  }
+
+  // Containment and memberships are already drawn as frames and tags, not as lines.
+  function isImplicit(e, nodes) {
+    var a = nodes.get(e.from), b = nodes.get(e.to);
+    return (e.type === "rpg:is_in" && b.kind === "place") ||
+      (e.type === "rpg:part_of" && a.kind === "place" && b.kind === "place") ||
+      (e.type === "rpg:member_of" && b.kind === "group");
+  }
+
+  function borderPoint(r, toward) {
+    var cx = r.x + r.w / 2, cy = r.y + r.h / 2, dx = toward.x - cx, dy = toward.y - cy;
+    if (!dx && !dy) return { x: cx, y: cy };
+    var hw = r.w / 2 + 3, hh = r.h / 2 + 3;
+    var t = r.shape === "diamond"
+      ? 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh)
+      : Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity);
+    t = Math.min(t, 1);
+    return { x: cx + dx * t, y: cy + dy * t };
+  }
+
+  function insideShape(r, p) {
+    var dx = Math.abs(p.x - r.x - r.w / 2), dy = Math.abs(p.y - r.y - r.h / 2);
+    if (r.shape === "diamond") return dx / (r.w / 2) + dy / (r.h / 2) < 1;
+    return dx < r.w / 2 && dy < r.h / 2;
+  }
+
+  function buildLines(nodes, edges, rects) {
+    var bundles = new Map();
+    function add(e, role, value) {
+      if (e.from === e.to || !rects.has(e.from) || !rects.has(e.to)) return;
+      var pair = [e.from, e.to].sort(), key = pair.join("\n");
+      if (!bundles.has(key)) bundles.set(key, { a: pair[0], b: pair[1], items: [] });
+      bundles.get(key).items.push({ edge: e, role: role, value: value });
+    }
+    edges.forEach(function (e) {
+      if (e.type === "rpg:stance") {
+        var s = STANCES.indexOf(e.stance) >= 0 ? e.stance : "neutral";
+        var differs = STANCES.indexOf(e.apparent) >= 0 && e.apparent !== s;
+        add(e, differs ? "real" : "stance", s);
+        if (differs) add(e, "believed", e.apparent);
+      } else if (!isImplicit(e, nodes)) {
+        add(e, "tie", null);
+      }
+    });
+
+    var out = [];
+    bundles.forEach(function (bundle) {
+      var ra = rects.get(bundle.a), rb = rects.get(bundle.b);
+      var ca = { x: ra.x + ra.w / 2, y: ra.y + ra.h / 2 }, cb = { x: rb.x + rb.w / 2, y: rb.y + rb.h / 2 };
+      var dx = cb.x - ca.x, dy = cb.y - ca.y, len = Math.hypot(dx, dy) || 1;
+      // The normal follows the sorted pair, so both directions share one frame of lanes.
+      var nx = -dy / len, ny = dx / len;
+      var n = bundle.items.length;
+      var obstacles = [];
+      rects.forEach(function (r, id) {
+        if (id !== bundle.a && id !== bundle.b && r.shape !== "header") obstacles.push(r);
+      });
+      function route(bow) {
+        var hits = 0;
+        var curves = bundle.items.map(function (item, i) {
+          var off = (i - (n - 1) / 2) * 26;
+          if (n === 1 && item.role !== "tie") off = 14;
+          var c = { x: (ca.x + cb.x) / 2 + nx * (off * 2 + bow), y: (ca.y + cb.y) / 2 + ny * (off * 2 + bow) };
+          var forward = item.edge.from === bundle.a;
+          var p0 = borderPoint(forward ? ra : rb, c), p1 = borderPoint(forward ? rb : ra, c);
+          function at(t) {
+            var u = 1 - t;
+            return { x: u * u * p0.x + 2 * u * t * c.x + t * t * p1.x, y: u * u * p0.y + 2 * u * t * c.y + t * t * p1.y };
+          }
+          var points = [];
+          for (var k = 0; k <= 48; k++) points.push(at(k / 48));
+          points.forEach(function (p) {
+            if (obstacles.some(function (r) { return insideShape(r, p); })) hits++;
+          });
+          return { item: item, forward: forward, p0: p0, p1: p1, c: c, at: at, points: points };
+        });
+        return { hits: hits, curves: curves };
+      }
+      // Take the gentlest bow that keeps the whole bundle clear of unrelated nodes.
+      var best = null;
+      var bows = [0, 60, -60, 120, -120, 190, -190, 270, -270, 360, -360, 460, -460, 580, -580];
+      for (var b = 0; b < bows.length && (!best || best.hits); b++) {
+        var candidate = route(bows[b]);
+        if (!best || candidate.hits < best.hits) best = candidate;
+      }
+      best.curves.forEach(function (cv, i) {
+        var lt = n === 1 ? 0.5 : n === 2 ? 0.3 + 0.4 * i : 0.15 + 0.7 * i / (n - 1);
+        var p0 = cv.p0, p1 = cv.p1, c = cv.c;
+        out.push({
+          edge: cv.item.edge, role: cv.item.role, value: cv.item.value,
+          d: "M" + p0.x.toFixed(1) + " " + p0.y.toFixed(1) + " Q" + c.x.toFixed(1) + " " + c.y.toFixed(1) + " " + p1.x.toFixed(1) + " " + p1.y.toFixed(1),
+          points: cv.points, at: cv.at, labelT: cv.forward ? lt : 1 - lt
+        });
+      });
+    });
+    placeLabels(out, rects);
+    return out;
+  }
+
+  // Slide each label along its curve (then nudge it) until it clears the nodes and the labels already placed.
+  function placeLabels(lines, rects) {
+    var taken = [];
+    rects.forEach(function (r) { if (r.shape !== "header") taken.push(r); });
+    function shown(l) { return l.role === "real" || l.role === "believed" || l.edge.visibility === "gm"; }
+    // Always-visible labels are placed first; hover labels fill in around them.
+    lines.slice().sort(function (a, b) { return Number(shown(b)) - Number(shown(a)); }).forEach(function (l) {
+      var chars = l.role === "real" || l.role === "believed" ? 18 : l.role === "stance" ? 7 : String(l.edge.type).replace(/^(rpg|rel|foaf):/, "").length + 5;
+      var w = chars * 6.6, best = null;
+      var shifts = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5];
+      var nudges = [[0, 0], [0, -15], [0, 15], [w / 2 + 6, 0], [-w / 2 - 6, 0], [0, -30], [0, 30], [w, 0], [-w, 0]];
+      for (var j = 0; j < nudges.length && (!best || best.cost); j++) {
+        for (var i = 0; i < shifts.length && (!best || best.cost); i++) {
+          var p = l.at(Math.max(0.08, Math.min(0.92, l.labelT + shifts[i])));
+          var box = { x: p.x + nudges[j][0] - w / 2, y: p.y + nudges[j][1] - 8, w: w, h: 16 };
+          var cost = taken.filter(function (r) { return box.x < r.x + r.w && r.x < box.x + box.w && box.y < r.y + r.h && r.y < box.y + box.h; }).length;
+          if (!best || cost < best.cost) best = { cost: cost, box: box };
+        }
+      }
+      l.labelAt = { x: best.box.x + w / 2, y: best.box.y + 8 };
+      if (shown(l)) taken.push(best.box);
+    });
+  }
+
+  function wrap(text, max, maxLines) {
+    var words = String(text).split(/\s+/).filter(Boolean), lines = [], cur = [];
+    words.forEach(function (word) {
+      var chars = Array.from(word);
+      while (chars.length > max) {
+        if (cur.length) { lines.push(cur.join("")); cur = []; }
+        lines.push(chars.splice(0, max).join(""));
+      }
+      if (!chars.length) return;
+      if (cur.length && cur.length + 1 + chars.length > max) { lines.push(cur.join("")); cur = []; }
+      if (cur.length) cur.push(" ");
+      cur = cur.concat(chars);
+    });
+    if (cur.length) lines.push(cur.join(""));
+    if (lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      var last = Array.from(lines[maxLines - 1]).slice(0, max - 1).join("");
+      lines[maxLines - 1] = last + "\u2026";
+    }
+    return lines;
+  }
+  /*LAYOUT-END*/
+
+  var app = document.getElementById("app");
+  var payload, states;
+  try {
+    payload = JSON.parse(document.getElementById("rpg-data").textContent);
+    states = payload.states.filter(function (s) { return s && s.map; });
+    if (!states.length) throw new Error("no state");
+  } catch (err) {
+    var box = document.createElement("p");
+    box.className = "error";
+    box.textContent = I18N.en.bad;
+    app.appendChild(box);
+    return;
+  }
+
+  var lang = /^fr/i.test(payload.lang || "") ? "fr" : "en";
+  var t = I18N[lang];
+  // Anything but an explicit GM view gets no GM UI.
+  var isGm = payload.view === "gm";
+  if (!isGm) states = states.slice(0, 1);
+  document.documentElement.lang = lang;
+  document.title = t.title;
+
+  var index = 0, focusId = null, view = null;
+  var hiddenKinds = new Set(), hiddenStances = new Set();
+  var nodeEls = [], lineEls = [], tagEls = [];
+
+  function h(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+  function s(tag, attrs, text) {
+    var el = document.createElementNS(SVGNS, tag);
+    for (var k in attrs || {}) el.setAttribute(k, attrs[k]);
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function fieldName(k) { return own(t.f, k) ? t.f[k] : k; }
+  function typeName(type) {
+    var v = String(type);
+    return own(t.t, v) ? t.t[v] : v.replace(/^rel:/, "");
+  }
+  function isImage(v) { return typeof v === "string" && /^data:image\//i.test(v); }
+  function imageOf(n) { return n.data && isImage(n.data.image) ? n.data.image : null; }
+
+  // ---- static shell ----
+  if (isGm) app.appendChild(h("div", "banner", t.banner));
+  var main = h("main");
+  app.appendChild(main);
+  var replaySelect, prevBtn, nextBtn;
+
+  if (isGm) {
+    var toolbar = h("div", "toolbar");
+    toolbar.appendChild(filterSet(t.kinds, KINDS, hiddenKinds));
+    toolbar.appendChild(filterSet(t.stances, STANCES, hiddenStances));
+    if (states.length > 1) {
+      var replay = h("div", "replay");
+      prevBtn = h("button", "", t.prev);
+      nextBtn = h("button", "", t.next);
+      replaySelect = h("select");
+      replaySelect.setAttribute("aria-label", t.step);
+      states.forEach(function (st, i) {
+        var o = h("option", "", i + ". " + (st.label || st.step || (st.step === null ? t.start : t.step)));
+        o.value = String(i);
+        replaySelect.appendChild(o);
+      });
+      prevBtn.type = nextBtn.type = "button";
+      prevBtn.addEventListener("click", function () { show(index - 1); });
+      nextBtn.addEventListener("click", function () { show(index + 1); });
+      replaySelect.addEventListener("change", function () { show(Number(replaySelect.value)); });
+      replay.appendChild(prevBtn);
+      replay.appendChild(replaySelect);
+      replay.appendChild(nextBtn);
+      toolbar.appendChild(replay);
+    }
+    main.appendChild(toolbar);
+  }
+
+  function filterSet(title, values, hidden) {
+    var set = h("fieldset");
+    set.appendChild(h("legend", "", title));
+    values.forEach(function (v) {
+      var label = h("label"), input = h("input");
+      input.type = "checkbox";
+      input.checked = true;
+      input.addEventListener("change", function () {
+        if (input.checked) hidden.delete(v); else hidden.add(v);
+        applyVisibility();
+      });
+      label.appendChild(input);
+      label.appendChild(h("span", "", t[v]));
+      set.appendChild(label);
+    });
+    return set;
+  }
+
+  var legendBox = h("div", "legend");
+  STANCES.concat("tie").forEach(function (v) {
+    var item = h("span");
+    var svg = s("svg", { width: 40, height: 10, "aria-hidden": "true" });
+    svg.appendChild(s("line", { x1: 2, y1: 5, x2: 38, y2: 5, "class": "swatch s-" + v }));
+    item.appendChild(svg);
+    item.appendChild(h("span", "", t[v]));
+    legendBox.appendChild(item);
+  });
+  main.appendChild(legendBox);
+
+  var grid = h("div", "layout"), mapBox = h("div", "map"), panel = h("aside", "panel");
+  panel.setAttribute("aria-live", "polite");
+  grid.appendChild(mapBox);
+  grid.appendChild(panel);
+  main.appendChild(grid);
+
+  // ---- map ----
+  function activable(el, id, label) {
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", label);
+    el.setAttribute("aria-pressed", "false");
+    el.addEventListener("click", function () { toggle(id); });
+    el.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(id); }
+    });
+  }
+  function toggle(id) {
+    focusId = focusId === id ? null : id;
+    applyVisibility();
+    renderPanel();
+  }
+
+  function textLines(parentEl, lines, x, y, anchor, cls) {
+    var text = s("text", { x: x, y: y, "text-anchor": anchor });
+    if (cls) text.setAttribute("class", cls);
+    lines.forEach(function (line, i) {
+      text.appendChild(s("tspan", { x: x, dy: i ? 15 : 0 }, line));
+    });
+    parentEl.appendChild(text);
+  }
+
+  var clipSeq = 0;
+  function portrait(parentEl, defs, src, cx, cy, r) {
+    var id = "clip" + (++clipSeq);
+    var clip = s("clipPath", { id: id });
+    clip.appendChild(s("circle", { cx: cx, cy: cy, r: r }));
+    defs.appendChild(clip);
+    parentEl.appendChild(s("image", { href: src, x: cx - r, y: cy - r, width: r * 2, height: r * 2, preserveAspectRatio: "xMidYMid slice", "clip-path": "url(#" + id + ")" }));
+    parentEl.appendChild(s("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: "var(--line)" }));
+  }
+
+  function drawNode(defs, n, r) {
+    var gmVis = isGm && n.visibility === "gm";
+    var kind = KINDS.indexOf(n.kind) >= 0 ? n.kind : "person";
+    var group = s("g", { "class": "node-wrap" });
+    var node = s("g", { "class": "node kind-" + kind + (gmVis ? " gm-vis" : "") });
+    var name = String(n.name || n.id);
+    var link = view.whereEdge.get(n.id) || view.parentEdge.get(n.id);
+    var gmPlace = isGm && !!link && link.visibility === "gm";
+    node.appendChild(s("title", {}, name + " (" + t[kind] + (gmVis ? ", " + t.gmOnly : "") + (gmPlace ? ", " + t.gmPlace : "") + ")"));
+    var img = imageOf(n), cx = r.x + r.w / 2;
+
+    if (r.shape === "diamond") {
+      node.appendChild(s("polygon", { "class": "shape", points: [cx, r.y, r.x + r.w, r.y + r.h / 2, cx, r.y + r.h, r.x, r.y + r.h / 2].join(" ") }));
+      if (img) portrait(node, defs, img, cx, r.y + 21, 11);
+      var dl = wrap(name, 17, img ? 2 : 3);
+      textLines(node, dl, cx, r.y + r.h / 2 + 4 - (dl.length - 1) * 7.5 + (img ? 9 : 0), "middle");
+    } else if (r.shape === "header") {
+      node.appendChild(s("rect", { "class": "shape", x: r.x, y: r.y, width: r.w, height: r.h, rx: 6 }));
+      if (img) portrait(node, defs, img, r.x + 18, r.y + r.h / 2, 12);
+      var room = r.w - (img ? 40 : 12) - (gmVis ? 30 : 0);
+      textLines(node, wrap(name, Math.max(8, Math.floor(room / 7.5)), 1), r.x + (img ? 36 : 10), r.y + 21, "start", "frame-title");
+    } else {
+      node.appendChild(s("rect", { "class": "shape", x: r.x, y: r.y, width: r.w, height: r.h, rx: kind === "party" ? 24 : 10 }));
+      if (img) portrait(node, defs, img, r.x + 27, r.y + CARD_H / 2, 20);
+      var lines = wrap(name, img ? 15 : 22, 2);
+      textLines(node, lines, img ? r.x + 54 : cx, r.y + CARD_H / 2 + 4 - (lines.length - 1) * 7.5, img ? "start" : "middle");
+    }
+    var marks = [];
+    if (gmVis) marks.push(t.gmBadge);
+    if (gmPlace) marks.push("\u2302 " + t.gmBadge);
+    if (marks.length) node.appendChild(s("text", { x: r.x + r.w - (r.shape === "card" ? 10 : 6), y: r.y + 11, "text-anchor": "end", "class": "gm-mark" }, marks.join(" ")));
+    activable(node, n.id, name + ", " + t[kind] + (gmVis ? ", " + t.gmOnly : ""));
+    group.appendChild(node);
+    nodeEls.push({ id: n.id, kind: kind, el: node });
+
+    var tags = view.tags.get(n.id);
+    if (tags && r.shape === "card") {
+      tags.slice(0, MAX_TAGS).forEach(function (tag, i) {
+        var tagGm = isGm && (tag.edge.visibility === "gm" || tag.group.visibility === "gm");
+        var gName = String(tag.group.name || tag.group.id);
+        var el = s("g", { "class": "tag" + (tagGm ? " gm-vis" : "") });
+        var y = r.y + CARD_H - 2 + i * TAG_H;
+        el.appendChild(s("title", {}, t.members + " " + gName + (tagGm ? " (" + t.gmOnly + ")" : "")));
+        el.appendChild(s("rect", { x: r.x + 10, y: y, width: r.w - 20, height: TAG_H - 3, rx: 7 }));
+        el.appendChild(s("text", { x: cx, y: y + 11, "text-anchor": "middle" }, wrap((tagGm ? t.gmBadge + " \u00b7 " : "") + gName, 22, 1)[0] || ""));
+        activable(el, tag.group.id, t.members + " " + gName);
+        group.appendChild(el);
+        tagEls.push({ id: tag.group.id, owner: n.id, ownerKind: kind, el: el });
+      });
+      if (tags.length > MAX_TAGS) {
+        group.appendChild(s("text", { x: cx, y: r.y + CARD_H - 2 + MAX_TAGS * TAG_H + 11, "text-anchor": "middle" }, "+" + (tags.length - MAX_TAGS)));
+      }
+    }
+    return group;
+  }
+
+  function lineName(l) {
+    var e = l.edge;
+    if (l.role === "tie") return typeName(e.type);
+    if (l.role === "stance") return t[l.value];
+    return t[l.role] + t.colon + t[l.value];
+  }
+
+  function draw() {
+    view = layout(states[index].map);
+    nodeEls = []; lineEls = []; tagEls = []; clipSeq = 0;
+    var box = view.box;
+    var svg = s("svg", { width: Math.ceil(box.w), height: Math.ceil(box.h), viewBox: [box.x, box.y, box.w, box.h].join(" "), role: "group", "aria-label": t.mapLabel });
+    var defs = s("defs");
+    STANCES.concat("tie").forEach(function (v) {
+      var size = v === "tie" ? 7 : 11;
+      var m = s("marker", { id: "arrow-" + v, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: size, markerHeight: size, markerUnits: "userSpaceOnUse", orient: "auto" });
+      m.appendChild(s("path", { d: "M0 0 L10 5 L0 10 z", "class": "a-" + v }));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+
+    view.frames.forEach(function (f) {
+      svg.appendChild(s("rect", { "class": "frame-box", x: f.x, y: f.y, width: f.w, height: f.h, rx: 12 }));
+      if (!f.place) svg.appendChild(s("text", { x: f.x + 16, y: f.y + 26, "class": "frame-title" }, t.nowhere));
+    });
+    if (view.band) {
+      svg.appendChild(s("rect", { "class": "frame-box", x: view.band.x, y: view.band.y, width: view.band.w, height: view.band.h, rx: 12 }));
+      svg.appendChild(s("text", { x: view.band.x + 16, y: view.band.y + 26, "class": "frame-title" }, t.secrets));
+    }
+    // Place headers go under the edges; cards and diamonds go over them.
+    view.nodes.forEach(function (n) {
+      var r = view.rects.get(n.id);
+      if (r && r.shape === "header") svg.appendChild(drawNode(defs, n, r));
+    });
+    var labels = [];
+    view.lines.forEach(function (l) {
+      var e = l.edge;
+      var gmVis = isGm && e.visibility === "gm";
+      var secretive = e.type === "rpg:knows_secret" || e.type === "rpg:concerns";
+      var cls = "edge " + (l.value ? "s-" + l.value : "tie") + (secretive ? " secretive" : "") + (gmVis ? " gm-vis" : "");
+      var group = s("g", { "class": cls });
+      var from = view.nodes.get(e.from), to = view.nodes.get(e.to);
+      group.appendChild(s("title", {}, (from.name || from.id) + " \u2192 " + (to.name || to.id) + t.colon + lineName(l) + (gmVis ? " (" + t.gmOnly + ")" : "")));
+      group.appendChild(s("path", { d: l.d, "class": "stroke", "marker-end": "url(#arrow-" + (l.value || "tie") + ")" }));
+      group.appendChild(s("path", { d: l.d, "class": "hit" }));
+      svg.appendChild(group);
+
+      var always = l.role === "real" || l.role === "believed" || gmVis;
+      var label = s("g", { "class": "elabel" + (always ? "" : " tie-label") + (gmVis ? " gm-vis" : "") });
+      var text = (l.role === "real" || l.role === "believed" || l.role === "tie") ? lineName(l) : "";
+      if (gmVis) text = t.gmBadge + (text ? " \u00b7 " + text : "");
+      label.appendChild(s("text", { x: l.labelAt.x.toFixed(1), y: (l.labelAt.y + 4).toFixed(1), "text-anchor": "middle" }, text || lineName(l)));
+      labels.push(label);
+      // Labels are drawn last (above the nodes), so hover is wired by hand.
+      group.addEventListener("mouseenter", function () { label.classList.add("hover"); });
+      group.addEventListener("mouseleave", function () { label.classList.remove("hover"); });
+      lineEls.push({ from: e.from, to: e.to, value: l.value, el: group, label: label });
+    });
+    view.nodes.forEach(function (n) {
+      var r = view.rects.get(n.id);
+      if (r && r.shape !== "header") svg.appendChild(drawNode(defs, n, r));
+    });
+    lineEls.forEach(function (l, i) { svg.appendChild(labels[i]); });
+
+    mapBox.textContent = "";
+    mapBox.appendChild(svg);
+  }
+
+  function neighbours(id) {
+    var set = new Set([id]);
+    view.edges.forEach(function (e) {
+      if (e.from === id) set.add(e.to);
+      if (e.to === id) set.add(e.from);
+    });
+    return set;
+  }
+
+  function applyVisibility() {
+    var near = focusId ? neighbours(focusId) : null;
+    function kindOf(id) {
+      var k = view.nodes.get(id).kind;
+      return KINDS.indexOf(k) >= 0 ? k : "person";
+    }
+    nodeEls.forEach(function (n) {
+      n.el.classList.toggle("off", hiddenKinds.has(n.kind));
+      n.el.classList.toggle("dim", !!near && !near.has(n.id));
+      n.el.classList.toggle("selected", n.id === focusId);
+      n.el.setAttribute("aria-pressed", String(n.id === focusId));
+    });
+    tagEls.forEach(function (n) {
+      n.el.classList.toggle("off", hiddenKinds.has("group") || hiddenKinds.has(n.ownerKind));
+      n.el.classList.toggle("dim", !!near && n.id !== focusId && n.owner !== focusId);
+      n.el.classList.toggle("selected", n.id === focusId);
+      n.el.setAttribute("aria-pressed", String(n.id === focusId));
+    });
+    lineEls.forEach(function (l) {
+      var off = hiddenKinds.has(kindOf(l.from)) || hiddenKinds.has(kindOf(l.to)) || (l.value && hiddenStances.has(l.value));
+      var incident = l.from === focusId || l.to === focusId;
+      [l.el, l.label].forEach(function (el) {
+        el.classList.toggle("off", !!off);
+        el.classList.toggle("dim", !!near && !incident);
+      });
+      l.label.classList.toggle("lit", !!near && incident);
+    });
+  }
+
+  // ---- panel ----
+  function renderValue(v, depth, key) {
+    if (v === null || v === undefined || v === "") return h("span", "muted", "\u2014");
+    if (typeof v === "boolean") return h("span", "", v ? t.yes : t.no);
+    if (typeof v !== "object") return h("span", "", key === "certainty" && own(t.f, v) ? t.f[v] : String(v));
+    if (depth > 4) return h("span", "", JSON.stringify(v));
+    if (Array.isArray(v)) {
+      var ul = h("ul");
+      v.forEach(function (x) {
+        var li = h("li");
+        li.appendChild(renderValue(x, depth + 1));
+        ul.appendChild(li);
+      });
+      return ul;
+    }
+    return renderFields(v, depth + 1);
+  }
+  function renderFields(obj, depth) {
+    var dl = h("dl");
+    Object.keys(obj).forEach(function (k) {
+      if (k === "image" && isImage(obj[k])) return;
+      dl.appendChild(h("dt", "", fieldName(k)));
+      var dd = h("dd");
+      dd.appendChild(renderValue(obj[k], depth, k));
+      dl.appendChild(dd);
+    });
+    return dl;
+  }
+  function hasFields(obj) {
+    return !!obj && typeof obj === "object" && Object.keys(obj).some(function (k) { return !(k === "image" && isImage(obj[k])); });
+  }
+
+  function nodeLink(id) {
+    var n = view.nodes.get(id);
+    var b = h("button", "linkbtn", String(n.name || n.id));
+    b.type = "button";
+    b.addEventListener("click", function () { focusId = id; applyVisibility(); renderPanel(); });
+    return b;
+  }
+
+  function relationItem(e, id) {
+    var li = h("li"), out = e.from === id, other = out ? e.to : e.from;
+    if (e.type === "rpg:stance") {
+      li.appendChild(h("span", "", (out ? t.toward : t.from) + " "));
+      li.appendChild(nodeLink(other));
+      var value = STANCES.indexOf(e.stance) >= 0 ? t[e.stance] : t.neutral;
+      if (STANCES.indexOf(e.apparent) >= 0 && e.apparent !== e.stance) {
+        value = t.real + t.colon + value + " / " + t.believed + t.colon + t[e.apparent];
+      }
+      li.appendChild(h("span", "", t.colon + value));
+    } else if (out) {
+      li.appendChild(h("span", "", typeName(e.type) + " \u2192 "));
+      li.appendChild(nodeLink(other));
+    } else {
+      li.appendChild(nodeLink(other));
+      li.appendChild(h("span", "", " \u2192 " + typeName(e.type)));
+    }
+    if (isGm && e.visibility === "gm") li.appendChild(h("span", "badge", t.gmOnly));
+    if (hasFields(e.data)) li.appendChild(renderFields(e.data, 0));
+    if (isGm && hasFields(e.gm)) {
+      var gm = h("div", "gmblock");
+      gm.appendChild(h("h3", "", t.gmOnly));
+      gm.appendChild(renderFields(e.gm, 0));
+      li.appendChild(gm);
+    }
+    return li;
+  }
+
+  function renderPanel() {
+    panel.textContent = "";
+    var n = focusId && view.nodes.get(focusId);
+    if (!n) {
+      panel.appendChild(h("p", "muted", t.hint));
+      return;
+    }
+    var reset = h("button", "", t.close);
+    reset.type = "button";
+    reset.addEventListener("click", function () { focusId = null; applyVisibility(); renderPanel(); });
+    panel.appendChild(reset);
+    var src = imageOf(n);
+    if (src) {
+      var wrapper = h("p"), img = h("img");
+      img.src = src;
+      img.alt = "";
+      wrapper.appendChild(img);
+      panel.appendChild(wrapper);
+    }
+    panel.appendChild(h("h2", "", String(n.name || n.id)));
+    var sub = h("div", "muted", KINDS.indexOf(n.kind) >= 0 ? t[n.kind] : String(n.kind || ""));
+    if (isGm && n.visibility === "gm") sub.appendChild(h("span", "badge", t.gmOnly));
+    panel.appendChild(sub);
+    if (hasFields(n.data)) {
+      panel.appendChild(h("h3", "", t.details));
+      panel.appendChild(renderFields(n.data, 0));
+    }
+    if (isGm && hasFields(n.gm)) {
+      var block = h("section", "gmblock");
+      block.appendChild(h("h3", "", t.gmNotes));
+      block.appendChild(renderFields(n.gm, 0));
+      panel.appendChild(block);
+    }
+    panel.appendChild(h("h3", "", t.relations));
+    var related = view.edges.filter(function (e) { return e.from === n.id || e.to === n.id; });
+    if (!related.length) {
+      panel.appendChild(h("p", "muted", t.none));
+      return;
+    }
+    var ul = h("ul");
+    related.forEach(function (e) { ul.appendChild(relationItem(e, n.id)); });
+    panel.appendChild(ul);
+  }
+
+  function show(i) {
+    index = Math.max(0, Math.min(states.length - 1, i || 0));
+    draw();
+    if (focusId && !view.nodes.has(focusId)) focusId = null;
+    applyVisibility();
+    renderPanel();
+    if (replaySelect) {
+      replaySelect.value = String(index);
+      prevBtn.disabled = index === 0;
+      nextBtn.disabled = index === states.length - 1;
+    }
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && focusId) {
+      focusId = null;
+      applyVisibility();
+      renderPanel();
+    }
+  });
+
+  show(0);
+})();
+</script>
+</body>
+</html>
