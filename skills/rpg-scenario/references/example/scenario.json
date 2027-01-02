@@ -1,0 +1,63 @@
+{
+  "format": "rpg-scenario/1",
+  "start": "sit-levy",
+  "keypoints": [
+    {"id": "k-levy", "summary": "The collector demands an extra levy", "required": true, "situation": "sit-levy"},
+    {"id": "k-truth", "summary": "The forgery comes out", "required": true, "situation": "sit-hearing"}
+  ],
+  "situations": [
+    {"id": "sit-levy", "stakes": "45 extra gold pieces",
+     "npcMoves": [{"text": "The collector cites an obscure imperial clause"}],
+     "onEnter": [],
+     "choices": [
+       {"id": "ch-pay", "label": "If they pay", "effects": [], "leadsTo": "sit-road"},
+       {"id": "ch-refuse", "label": "If they refuse", "effects": [{"set_stance": {"from": "collector", "to": "party", "stance": "enemy", "visibility": "players"}}], "leadsTo": "sit-seizure"}
+     ],
+     "checks": [
+       {"id": "c-insight", "trigger": "Listening to the demand", "skill": "insight", "outcomes": [
+         {"id": "o-insight-success", "degree": "success", "text": "He looks uneasy; he is hiding something.", "effects": [{"give_clue": {"id": "cl-unease"}}], "leadsTo": "stay"},
+         {"id": "o-insight-failure", "degree": "failure", "text": "The demand sounds lawful.", "effects": [], "leadsTo": "stay"}
+       ]}
+     ]},
+    {"id": "sit-road", "stakes": "The purse leaves for the manor",
+     "npcMoves": [{"text": "The collector sets out at dusk"}],
+     "onEnter": [{"give_clue": {"id": "cl-ink"}}],
+     "choices": [
+       {"id": "ch-follow", "label": "If they follow him", "effects": [{"give_clue": {"id": "cl-manor"}}], "leadsTo": "sit-hearing"},
+       {"id": "ch-wait", "label": "If they stay behind", "effects": [], "leadsTo": "sit-hearing"}
+     ],
+     "checks": []},
+    {"id": "sit-seizure", "stakes": "A seizure order against the inn",
+     "npcMoves": [{"text": "The collector returns with guards"}],
+     "onEnter": [{"give_clue": {"id": "cl-seal"}}],
+     "choices": [
+       {"id": "ch-read", "label": "If they demand to read the order", "effects": [{"give_clue": {"id": "cl-date"}}], "leadsTo": "sit-hearing"},
+       {"id": "ch-flee", "label": "If they leave", "effects": [{"set_flag": {"name": "fled"}}], "leadsTo": "sit-hearing"}
+     ],
+     "checks": []},
+    {"id": "sit-hearing", "stakes": "The clause is read before the village",
+     "npcMoves": [
+       {"text": "The collector breaks down"},
+       {"text": "He accuses the party first", "when": [{"stance": ["collector", "party", "enemy"]}]}
+     ],
+     "onEnter": [],
+     "choices": [
+       {"id": "ch-expose", "label": "Whatever they decide", "effects": [{"reveal": {"id": "forged-clause"}}], "leadsTo": "end"}
+     ],
+     "checks": []}
+  ],
+  "revelations": [
+    {"id": "r-forgery", "secret": "forged-clause", "neededBefore": ["k-truth"]}
+  ],
+  "clues": [
+    {"id": "cl-unease", "revelation": "r-forgery", "text": "The collector is uneasy"},
+    {"id": "cl-ink", "revelation": "r-forgery", "text": "Two inks on the decree"},
+    {"id": "cl-manor", "revelation": "r-forgery", "text": "A draft of the clause at the manor"},
+    {"id": "cl-seal", "revelation": "r-forgery", "text": "The seal is the steward's, not the Empire's"},
+    {"id": "cl-date", "revelation": "r-forgery", "text": "The clause is dated after the emperor's death"}
+  ],
+  "clock": [
+    {"id": "clk-burn", "text": "The steward burns the register", "signal": "Smoke rises from the manor",
+     "effects": [{"set_stance": {"from": "steward", "to": "party", "stance": "enemy"}}]}
+  ]
+}
