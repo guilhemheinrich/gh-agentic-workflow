@@ -13,7 +13,7 @@ language of the HTML map: `fr` or `en`.
 ## Map
 
 ```json
-{"format": "rpg-map/1", "nodes": [], "edges": []}
+{"format": "rpg-map/1", "lang": "en", "nodes": [], "edges": []}
 ```
 
 ### Nodes: `{id, kind, name, visibility, data, gm}`
@@ -93,6 +93,12 @@ acyclic graph.
 
 `when` is a list, all of which must hold: `{"stance": [from, to, value]}`,
 `{"revealed": id}`, `{"clue": id}`, `{"flag": name}`.
+
+To move a character, `remove_edge` the old `rpg:is_in` tie, then `add_edge` the
+new one: the map draws a node in the first place it finds.
+
+Ids of visible nodes and edges reach the player file, so they must not spoil
+anything.
 
 ## Route log
 

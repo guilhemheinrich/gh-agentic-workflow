@@ -163,7 +163,7 @@ svg .gm-mark { fill: var(--gm); font-size: 10px; font-weight: 700; }
       colon: ": ", title: "Relationship map", banner: "GM \u2014 do not show players", nowhere: "Nowhere", secrets: "Secrets",
       kinds: "Show", stances: "Stances", person: "Person", group: "Group", place: "Place", secret: "Secret", party: "Party",
       ally: "Ally", enemy: "Enemy", neutral: "Neutral", tie: "Other tie", believed: "Believed", real: "Real",
-      prev: "Previous", next: "Next", step: "Step", hint: "Select a node to see its details and neighbourhood. Press Escape to reset.",
+      prev: "Previous", next: "Next", step: "Step", start: "Start", hint: "Select a node to see its details and neighbourhood. Press Escape to reset.",
       gmOnly: "GM only", gmPlace: "\u2302 location known to the GM only", gmBadge: "GM", gmNotes: "GM notes \u2014 never show players", details: "Details", relations: "Relations",
       none: "None", close: "Reset", toward: "Attitude toward", from: "Attitude of", mapLabel: "Relationship map",
       bad: "The map data could not be read.", yes: "Yes", no: "No", members: "Member of",
@@ -174,7 +174,7 @@ svg .gm-mark { fill: var(--gm); font-size: 10px; font-weight: 700; }
       colon: " : ", title: "Carte des relations", banner: "MJ \u2014 ne pas montrer aux joueurs", nowhere: "Nulle part", secrets: "Secrets",
       kinds: "Afficher", stances: "Attitudes", person: "Personnage", group: "Groupe", place: "Lieu", secret: "Secret", party: "Groupe des PJ",
       ally: "Alli\u00e9", enemy: "Ennemi", neutral: "Neutre", tie: "Autre lien", believed: "Cru", real: "R\u00e9el",
-      prev: "Pr\u00e9c\u00e9dent", next: "Suivant", step: "\u00c9tape", hint: "S\u00e9lectionnez un n\u0153ud pour voir ses d\u00e9tails et son voisinage. \u00c9chap pour r\u00e9initialiser.",
+      prev: "Pr\u00e9c\u00e9dent", next: "Suivant", step: "\u00c9tape", start: "D\u00e9but", hint: "S\u00e9lectionnez un n\u0153ud pour voir ses d\u00e9tails et son voisinage. \u00c9chap pour r\u00e9initialiser.",
       gmOnly: "MJ seulement", gmPlace: "\u2302 lieu connu du MJ seulement", gmBadge: "MJ", gmNotes: "Notes du MJ \u2014 ne jamais montrer aux joueurs", details: "D\u00e9tails", relations: "Relations",
       none: "Aucune", close: "R\u00e9initialiser", toward: "Attitude envers", from: "Attitude de", mapLabel: "Carte des relations",
       bad: "Impossible de lire les donn\u00e9es de la carte.", yes: "Oui", no: "Non", members: "Membre de",
@@ -548,7 +548,7 @@ svg .gm-mark { fill: var(--gm); font-size: 10px; font-weight: 700; }
       replaySelect = h("select");
       replaySelect.setAttribute("aria-label", t.step);
       states.forEach(function (st, i) {
-        var o = h("option", "", i + ". " + (st.label || st.step || t.step));
+        var o = h("option", "", i + ". " + (st.label || st.step || (st.step === null ? t.start : t.step)));
         o.value = String(i);
         replaySelect.appendChild(o);
       });

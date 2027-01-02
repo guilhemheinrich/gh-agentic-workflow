@@ -233,7 +233,7 @@ def replay(map_doc, scenario, log):
     state = State(map_doc)
     current = enter(scenario["start"])
     resolved, finished = set(), False
-    yield None, "Start", state
+    yield None, "", state
 
     for position, entry in enumerate(log, 1):
         where = f"route log entry {position} ({entry!r})"

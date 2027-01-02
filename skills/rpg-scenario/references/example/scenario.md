@@ -25,7 +25,11 @@ At stake: 45 extra gold pieces. Play begins here.
 
 The collector cites an obscure imperial clause.
 
-`[Insight check]`, while listening to the demand: *"He looks uneasy; he is hiding something."* (clue: **the collector is uneasy**). On a failure, the demand sounds lawful.
+While listening to the demand:
+
+`[Insight check]` *"He looks uneasy; he is hiding something."* (clue: **the collector is uneasy**)
+
+On a failure, the demand sounds lawful.
 
 - **If they pay**, go to *The road*.
 - **If they refuse**, the collector openly becomes the party's enemy. Go to *The seizure*.

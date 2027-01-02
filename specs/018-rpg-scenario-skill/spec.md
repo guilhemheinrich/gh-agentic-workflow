@@ -23,7 +23,7 @@ Decision: an independent format. No code or text is copied from these sources. C
 
 ### Files
 
-- **FR-1.** An adventure is two JSON files: a map (`rpg-map/1`), which is the initial state of the world, and a scenario (`rpg-scenario/1`), which references map ids. Keys are English, ids are ASCII kebab-case, and prose is in the user's language.
+- **FR-1.** An adventure is two JSON files: a map (`rpg-map/1`), which is the initial state of the world, and a scenario (`rpg-scenario/1`), which references map ids. Keys are English, ids are ASCII kebab-case, and prose is in the user's language. An optional top-level `lang` (`fr` or `en`) in either file sets the language of the drawn map.
 - **FR-2.** Both formats and every rule below are independent of any game system: no dice notation and no difficulty value. A free `data` object is the only place for system-specific additions.
 
 ### Map
@@ -81,7 +81,7 @@ Decision: an independent format. No code or text is copied from these sources. C
 - **FR-19.** One self-contained HTML template, data embedded, no external library, drawing the map in SVG: one column per place (plus "nowhere"), nested places as nested frames, groups as tags on members, secrets as dashed diamonds in a bottom band.
 - **FR-20.** Stance is shown by colour **and** line pattern, with an arrowhead; a tie is thin grey. When `apparent` differs, both are drawn and labelled.
 - **FR-21.** The GM file filters by kind and stance, focuses a node's neighbourhood on click, and replays a route log.
-- **FR-22.** `scripts/export_players.py --route <log>` writes a static snapshot: effects applied, then `gm` nodes, `gm` edges, edges touching them, every `gm` object and `apparent` resolved as in FR-6. The player file contains no scenario, effect or clock. Data is removed, not hidden.
+- **FR-22.** `scripts/export_players.py --route <log>` writes a static snapshot: effects applied, then `gm` nodes, `gm` edges, edges touching them, every `gm` object and `apparent` resolved as in FR-6. The player file contains no scenario, effect or clock. Data is removed, not hidden. The GM file is written by `scripts/render_gm.py`, with an optional `--route`.
 
 ### Skill
 

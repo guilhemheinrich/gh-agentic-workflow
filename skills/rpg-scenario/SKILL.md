@@ -60,7 +60,11 @@ thing they fear and one line in their own voice. Then test the cast:
 - Does anyone appear as one thing and feel another (`apparent`)? Use it where it
   pays off at the table, not everywhere.
 
-Write `map.json`. Keep it under 40 nodes.
+Write `map.json`, with a top-level `"lang"` (`"fr"` or `"en"`) for the language of
+the drawn map. Keep it under 40 nodes.
+
+Never put a spoiler in an id: visible nodes and edges keep theirs in the player
+file. Write `innkeeper`, not `innkeeper-traitor`.
 
 ## 3. Routes
 
